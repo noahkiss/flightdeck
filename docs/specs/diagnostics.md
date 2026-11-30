@@ -569,7 +569,9 @@ with the line before it. Until the holder's next build, its lines carry local ti
   its parts: a value is kept when its placeholder says public, or when it is a number that does
   not say private; any other is `<private>`, whatever the store returns. The whole-line private
   copy `AppLog` adds goes. Other subsystems' lines in the process have no source check and stay
-  out. Export adds `app.log` and its old file (8.5).
+  out. So `unified.log` repeats much of the current run's `app.log`; it still holds the lines from
+  before `app.log` opened and any the file lost to a full disk. Export adds `app.log` and its old
+  file (8.5).
 
 ---
 
@@ -1051,8 +1053,10 @@ a file a power loss filled with NUL bytes, is skipped to its end, left out and c
 - **The passes in the app.** Pass 2 is `FlightdeckKit/Diagnostics/DiagRedactor.swift`, the Go
   code's rules in the Go code's order; its test runs every case of the Go test. Pass 1 has no
   app side: `AppLog` drops each private value before a line reaches a file (4.10). The first rule
-  knows this device's home folder, user name and host name, and each hab's label, endpoint host,
-  host id and device id, with the names of its projects and sessions.
+  knows this device's home folder, user name and host name, and each hab's label, endpoint user
+  and host, host id and device id, with the names of its projects and sessions. Besides the Go
+  code's reserved words, the app's own are never names: its name, its log keys and levels, and
+  its log categories, so a project named `flightdeck` leaves the bundle id in a payload as it is.
 - A line cut short is left out and counted, and so is a line over 64 KiB, as in the bundle.
 - **The archive is a `.zip`.** The system makes it (`NSFileCoordinator`, for uploading), so the
   app adds no archive code or package; Files, Finder and every issue tracker open it. It is

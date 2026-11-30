@@ -148,6 +148,12 @@ final class AppDiagnosticsTests: XCTestCase {
             P(text: " | ", placeholder: "%{private}@", scalar: false, hasValue: true, value: "connect to studio failed"),
         ])
         XCTAssertEqual(line, "connect to <private> failed")
+        // The store may withhold the private value: the placeholder still stands for one.
+        let withheld = UnifiedLog.compose([
+            P(text: "", placeholder: "%{public}@", scalar: false, hasValue: true, value: "x <private>"),
+            P(text: " | ", placeholder: "%{private}@", scalar: false, hasValue: true, value: ""),
+        ])
+        XCTAssertEqual(withheld, "x <private>")
         let other = UnifiedLog.compose([
             P(text: "n=", placeholder: "%lld", scalar: true, hasValue: true, value: "3"),
             P(text: " host ", placeholder: "%@", scalar: false, hasValue: true, value: "studio"),
@@ -167,6 +173,54 @@ final class AppDiagnosticsTests: XCTestCase {
         file.flush()
         XCTAssertEqual(AppDiagnosticsCounts.recentErrors(appLog: logURL), 2)
         XCTAssertEqual(AppDiagnosticsCounts.recentErrors(appLog: nil), 0)
+    }
+
+    /// The first rule's names come from the board: each hab's label and its endpoint's user and
+    /// host, in the forms both SSH carriers write, and a host name's first label.
+    @MainActor
+    func testIdentityFromBoard() {
+        XCTAssertEqual(DiagnosticsIdentity.endpointNames("ssh studio.example.org")?.host, "studio.example.org")
+        let inApp = DiagnosticsIdentity.endpointNames("ssh jfixture@studio.example.org:2222")
+        XCTAssertEqual(inApp?.user, "jfixture")
+        XCTAssertEqual(inApp?.host, "studio.example.org")
+        XCTAssertEqual(DiagnosticsIdentity.endpointNames("ssh jfixture@[2001:db8::1]:2222")?.host, "2001:db8::1")
+        XCTAssertNil(DiagnosticsIdentity.endpointNames("local"))
+
+        let board = Board()
+        board.register(id: "h1", label: "orchard desk", endpoint: "ssh jfixture@studio.example.org")
+        let id = DiagnosticsIdentity.make(board: board)
+        for n in ["orchard desk", "jfixture", "studio.example.org", "studio"] {
+            XCTAssertTrue(id.names.contains(n), n)
+        }
+        let r = DiagRedactor(id)
+        XCTAssertFalse(r.scrub("dial studio.example.org as jfixture for orchard desk").contains("studio"))
+    }
+
+    /// A name that is one of the app's own words (its name, a log category) is not used: the
+    /// bundle id and the cat field of every line stay readable.
+    func testAppWordsAreNotNames() throws {
+        let r = DiagRedactor(.init(names: ["flightdeck", "diagnostics", "conn-x", "ssh"]))
+        XCTAssertEqual(r.scrub("com.flightdeck.app diagnostics ssh"), "com.flightdeck.app diagnostics ssh")
+    }
+
+    /// The real unified log reader on this process: a line logged through AppLog comes back with
+    /// its private value as <private> and without AppLog's whole-line copy. The store can lag, so
+    /// the read is retried for a bounded time.
+    func testUnifiedLogReadsThisRun() throws {
+        let marker = "canary-" + UUID().uuidString.prefix(8).lowercased()
+        let secret = "only-private-" + UUID().uuidString.prefix(8).lowercased()
+        AppLog(category: "diagnostics-test", file: AppLogFile(url: dir.appendingPathComponent("x.log")))
+            .error("unified \(word: marker) \(secret)")
+        let deadline = Date().addingTimeInterval(10)
+        var found: AppLogLine?
+        while found == nil, Date() < deadline {
+            found = UnifiedLog.currentRun().first { $0.msg.contains(marker) }
+            if found == nil { Thread.sleep(forTimeInterval: 0.2) }
+        }
+        let line = try XCTUnwrap(found, "the line did not reach the unified log store")
+        XCTAssertEqual(line.msg, "unified \(marker) <private>")
+        XCTAssertEqual(line.lvl, "error")
+        XCTAssertEqual(line.cat, "diagnostics-test")
     }
 
     func testRunMarker() throws {

@@ -67,14 +67,17 @@ public final class DiagRedactor: Sendable {
     }
 
     /// Words of a bundle's own fields that no name replaces (the Go code's `reservedWords`), and
-    /// the app's own log keys and categories' common words.
+    /// the app's own: its name, its log keys and levels, its log categories. A project named
+    /// `flightdeck` must not turn the bundle id in every payload into a token.
     static let reserved: Set<String> = [
         "claude", "codex", "opencode", "hab", "holder", "gff", "gff-hab", "gff-hab-holder",
         "hook", "capcom", "engine", "app", "cli", "script", "debug", "info", "warn", "error", "legacy", "modhost",
         "trust", "speech", "peers", "rounds", "groups", "fixture", "session", "pane", "method", "kind", "trace",
         "harness", "event", "client", "client_id", "host", "label", "device", "was", "project", "branch", "title",
         "group", "path", "err", "text", "count", "dur", "epoch", "comp", "proc", "msg", "suppressed",
-        "lvl", "cat", "notice", "fault",
+        "lvl", "cat", "notice", "fault", "flightdeck", "diagnostics", "metrickit",
+        "actions", "activity", "approvals", "capcom-cards", "chat-scroll", "config", "console", "device-context",
+        "lifecycle", "push", "rpc", "ssh", "terminal", "usage", "voice",
     ]
 
     /// The replacements per rule so far, every rule included.

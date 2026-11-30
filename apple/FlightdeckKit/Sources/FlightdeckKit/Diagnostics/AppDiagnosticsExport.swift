@@ -316,7 +316,9 @@ public enum UnifiedLog {
             }
             let parts = e.components.map { c in
                 Part(text: c.formatSubstring, placeholder: c.placeholder, scalar: Self.isScalar(c.argumentCategory),
-                     hasValue: c.argumentCategory != .undefined, value: c.argumentStringValue ?? "")
+                     // A placeholder whose value the store withheld still stands for a value.
+                     hasValue: c.argumentCategory != .undefined || !c.placeholder.isEmpty,
+                     value: c.argumentStringValue ?? "")
             }
             out.append(AppLogLine(t: ISOTime.format(e.date), lvl: lvl, cat: e.category, msg: compose(parts)))
             if out.count > maxLines { out.removeFirst() }
