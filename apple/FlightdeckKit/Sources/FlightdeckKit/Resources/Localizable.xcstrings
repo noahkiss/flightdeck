@@ -638,6 +638,9 @@
     "Could not open Capcom" : {
 
     },
+    "Crash and hang reports" : {
+
+    },
     "Create" : {
 
     },
@@ -672,6 +675,9 @@
 
     },
     "Device name" : {
+
+    },
+    "Diagnostics" : {
 
     },
     "Dictate" : {
@@ -805,6 +811,9 @@
     "Expires in %@" : {
 
     },
+    "Export app diagnostics" : {
+
+    },
     "Face ID" : {
 
     },
@@ -830,6 +839,9 @@
 
     },
     "Flightdeck connects while one of its windows is open." : {
+
+    },
+    "Flightdeck sends no diagnostics anywhere. This device keeps the app's own log, without names or paths, and the last 20 crash and hang reports from the system, in the app's Application Support folder. Each computer keeps its own logs: run gff-hab bundle there." : {
 
     },
     "Flightdeck shows the agents that run on your computers. Pair one to see its sessions here." : {
@@ -1056,6 +1068,9 @@
     "Make a new key?" : {
 
     },
+    "Makes one .zip with this app's log, its crash and hang reports, and the current run's log lines, with names, addresses, paths and secrets replaced. Review the files before you share them." : {
+
+    },
     "Mark All as Read" : {
 
     },
@@ -1201,6 +1216,9 @@
 
     },
     "No paired computer has this setting" : {
+
+    },
+    "No paired computer." : {
 
     },
     "No push token: %@" : {
@@ -1516,6 +1534,9 @@
     "Recent" : {
 
     },
+    "Recent app errors" : {
+
+    },
     "Reconnecting" : {
 
     },
@@ -1712,6 +1733,9 @@
     "Share" : {
 
     },
+    "Share %@" : {
+
+    },
     "Share calendar" : {
 
     },
@@ -1896,6 +1920,9 @@
     "The app signs in once with the account password, adds this key to ~/.ssh/authorized_keys, and forgets the password." : {
 
     },
+    "The export failed." : {
+
+    },
     "The file changed while loading." : {
 
     },
@@ -1924,6 +1951,9 @@
 
     },
     "The two devices exchange keys. Nothing goes through a server of ours." : {
+
+    },
+    "This app" : {
 
     },
     "This build has no acknowledgements file." : {
@@ -2065,6 +2095,9 @@
 
     },
     "Used by" : {
+
+    },
+    "Version" : {
 
     },
     "View" : {

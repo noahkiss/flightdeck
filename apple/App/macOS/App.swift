@@ -13,6 +13,9 @@ struct FlightdeckApp: App {
     init() {
         // app.log opens first, so the fleet's first lines reach it (diagnostics.md 4.10).
         AppLogFile.open()
+        // The run marker and MetricKit's payloads (diagnostics.md 6.4).
+        AppRunMarker.begin()
+        MetricKitCapture.start()
         let fleet = AppFleet.make()
         _fleet = State(initialValue: fleet)
         _quickEntry = State(initialValue: QuickEntryController(fleet: fleet))
@@ -83,5 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         fleet?.drafts.flush()
+        // A quit is a clean end (diagnostics.md 6.4).
+        AppRunMarker.end()
     }
 }

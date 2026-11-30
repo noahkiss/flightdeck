@@ -250,6 +250,14 @@ public final class AppLogFile: Sendable {
     /// Waits until every queued line is written. Tests call it.
     public func flush() { queue.sync {} }
 
+    /// The old file's and the current file's contents, read on the writer's queue after every
+    /// queued line, so no rotation falls between the two reads. Nil: no file.
+    public func contents() -> (old: Data?, current: Data?) {
+        queue.sync {
+            (FileManager.default.contents(atPath: oldURL.path), FileManager.default.contents(atPath: url.path))
+        }
+    }
+
     private func append(_ line: AppLogLine) {
         guard var data = try? JSONEncoder.sorted.encode(line) else { return }
         data.append(0x0a)
@@ -292,11 +300,19 @@ public final class AppLogFile: Sendable {
     }
 }
 
-struct AppLogLine: Codable, Equatable {
-    let t: String
-    let lvl: String
-    let cat: String
-    let msg: String
+/// One line of `app.log`, and of the export's `unified.log`.
+public struct AppLogLine: Codable, Equatable, Sendable {
+    public let t: String
+    public let lvl: String
+    public let cat: String
+    public let msg: String
+
+    public init(t: String, lvl: String, cat: String, msg: String) {
+        self.t = t
+        self.lvl = lvl
+        self.cat = cat
+        self.msg = msg
+    }
 }
 
 private extension JSONEncoder {

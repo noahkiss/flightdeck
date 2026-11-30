@@ -564,8 +564,14 @@ with the line before it. Until the holder's next build, its lines carry local ti
   file, mode 0600. `msg` is the redacted line: a private value is `<private>` and never reaches
   the file. The unified log on iOS lets an app read only its current run, so this file keeps a
   previous run's errors. The app opens it at launch; tests and extensions write none.
-- Export (stage 6) reads the current run through `OSLogStore(scope: .currentProcessIdentifier)`
-  and adds `app.log` (8.5).
+- Export (stage 6) reads the current run through `OSLogStore(scope: .currentProcessIdentifier)`:
+  the app's subsystem only, `notice` and above, at most 5,000 lines. Each line is rebuilt from
+  its parts: a value is kept when its placeholder says public, or when it is a number that does
+  not say private; any other is `<private>`, whatever the store returns. The whole-line private
+  copy `AppLog` adds goes. Other subsystems' lines in the process have no source check and stay
+  out. So `unified.log` repeats much of the current run's `app.log`; it still holds the lines from
+  before `app.log` opened and any the file lost to a full disk. Export adds `app.log` and its old
+  file (8.5).
 
 ---
 
@@ -714,13 +720,31 @@ At start, before it writes its own marker, a process reads the previous one:
 - **MetricKit.** The app subscribes to `MXMetricManager` at launch. iOS 26.1 and macOS 26 (the
   deployment targets, `apple/project.yml:8-10`) deliver diagnostic payloads (crash, hang, CPU
   exception, disk-write exception) at the next launch. The app stores each payload's JSON in
-  `diagnostics/metrickit/`, the last 20 files. Daily metric payloads are not kept.
+  `diagnostics/metrickit/`, the last 20 files. Daily metric payloads are not kept: the
+  subscriber implements only the diagnostic callback.
+  - At launch the app also stores `pastDiagnosticPayloads`, the payloads MetricKit already holds.
+    It reads them on a background task, after it subscribes, so the work stays off the launch
+    path.
+  - A file is named `<yyyymmddThhmmssZ>-<hash>.json`: the payload's end time in UTC and the first
+    8 hex digits of a SHA-256 over its canonical JSON (keys sorted, the top-level
+    `timeStampBegin` and `timeStampEnd` strings left out, since they are local time). A payload
+    delivered twice is stored once, even after a time zone change. The cap keeps the 20 newest
+    names; it never reads a file's dates. When the store is full, a payload older than every
+    kept one is not stored: the cap would remove it at once, at each launch. Files are mode 0600.
+  - The capture and the export share one store and its lock, so a payload that arrives during
+    an export cannot remove a file between the export's listing and its read.
+  - The code is `FlightdeckKit/Diagnostics/MetricKitStore.swift`. A test feeds payload JSON to
+    the store, since a test cannot make MetricKit deliver.
 - A payload holds call stacks of addresses with binary images, not symbols. Symbolication needs the
   build's dSYM, which CI keeps (`ci-release.md`). The app does not symbolicate.
 - `MXCrashDiagnostic` is deprecated in the 27.x SDK in favour of `MetricManager` and
   `CrashDiagnostic` [mk2]. The app moves when its deployment target allows.
-- **Run marker.** The app keeps the same marker in its defaults. On iOS an unclean end is common
-  (the system ends background apps), so it is recorded only with a MetricKit payload.
+- **Run marker.** The app keeps the same marker in its defaults: this run's build and start time.
+  On the Mac a quit marks it ended, so a marker still open at the next launch is an unclean end:
+  the app logs one `notice` line, and `versions.json` (8.5) gives the previous run with
+  `clean: false`. The marker's own open flag stays in the defaults; `versions.json` gives only
+  the build, the start and `clean`. On iOS an unclean end is common (the system ends background apps), so it is
+  not recorded: a crash shows as a MetricKit payload, and `previous_run` has no `clean`.
 - Payloads are always kept, within the cap. There is no setting: a capped local file has one
   right answer (`app.md` 20.1).
 
@@ -1015,11 +1039,55 @@ a file a power loss filled with NUL bytes, is skipped to its end, left out and c
 
 ### 8.5 The app (stage 6)
 
-- Settings → Diagnostics shows: app version and build, counts of MetricKit payloads and recent app
-  errors, and each connected hab's `status`.
-- **Export app diagnostics** builds the same layout from the app's side: `manifest.json`,
-  `versions.json`, `app.log`, the current run's unified log lines (`notice` and above), the
-  MetricKit payloads. The same passes run in the app. The share sheet offers the archive.
+- Settings → Diagnostics (iOS: Help and diagnostics → Diagnostics; the Mac: the Settings
+  window's Diagnostics tab) shows: app version and build, the count of MetricKit payloads ("Crash
+  and hang reports") and of recent app errors (the `error` and `fault` lines in `app.log` and its
+  old file), and each paired hab's connection with its gff-hab release. It says what the app
+  keeps and where (10.3). A debug build adds "Crash the app", for the acceptance check of 14.
+- **Each hab: its connection, not `gff-hab status`.** The API has no status method, and Q6 keeps
+  diagnostics methods out for now. The page shows what the app already holds: the connection
+  state and the welcome's version or build. `gff-hab status` on the hab gives the rest.
+- **Export app diagnostics** builds the same layout from the app's side, in one folder,
+  `flightdeck-app-diagnostics-<yyyymmdd-hhmm>/`:
+
+  | Path | Source | Treatment |
+  |---|---|---|
+  | `manifest.json` | Made by the export | Format version, time, file list with sizes, replacements per rule (every rule, zeros included), `unparsed_lines`, `long_lines`, items left out with why. No window: the app's files are capped instead |
+  | `versions.json` | App version and build, OS and version, CPU arch, hardware model, the previous run's marker | Kept |
+  | `app.log`, `app.log.1` | 4.10 | Pass 2 on every string and key of each line; a key that names a secret loses its whole value. Both files are read on the writer's queue, so a rotation cannot fall between the two reads |
+  | `unified.log` | The current run's lines (4.10), as `app.log` lines | Pass 2 on the category and message |
+  | `metrickit/` | The stored payloads (6.4) | First an uncaught exception's message and arguments go, and an iOS container path loses its install UUID (below). Then pass 2 on every string and key. Binary UUIDs, offsets and addresses stay, so a dSYM still symbolicates |
+
+- **The passes in the app.** Pass 2 is `FlightdeckKit/Diagnostics/DiagRedactor.swift`, the Go
+  code's rules in the Go code's order; its test runs every case of the Go test. Pass 1 has no
+  app side: `AppLog` drops each private value before a line reaches a file (4.10). The first rule
+  knows this device's home folder, user name and host name, and each hab's label, endpoint user
+  and host, host id and device id, with the names of its projects, sessions (names and titles),
+  rounds and groups. Besides the Go
+  code's reserved words, the app's own are never names: its name, its log keys and levels, and
+  its log categories, so a project named `flightdeck` leaves the bundle id in a payload as it is.
+  The trade-off: a hab or host named like one of these words stays readable wherever it
+  appears. A test ties the list to every `AppLog` category in the app's code.
+- **Secret-named keys.** As the Go code's `Line` does, a JSON key that names a secret (the word
+  alone or as the key's last part: `token`, `api_key`, `session-password`) loses its whole
+  value, of any type, to `<secret>`, counted under `secret`. A key that only contains the word,
+  such as `token_count`, keeps its value.
+- **MetricKit free text.** Pass 2 replaces only names the first rule knows and the shapes of
+  8.3, so a payload's free text is cut down first, as a panic message is (12):
+  - An uncaught Objective-C exception (`diagnosticMetaData.objectiveCexceptionReason`): its
+    `composedMessage` and each of its `arguments` become `<value>`. They hold text the app passed
+    in. Its `formatString`, `exceptionName`, `exceptionType` and `className` stay.
+  - In every string, an iOS container path up to its UUID
+    (`/private/var/containers/Bundle/Application/<UUID>`, the data and group containers too)
+    becomes `<container>`, counted under `home-path`: the UUID names this install. The image's
+    path inside the bundle stays.
+- A line cut short is left out and counted, and so is a line over 64 KiB, as in the bundle.
+- **The archive is a `.zip`.** The system makes it (`NSFileCoordinator`, for uploading), so the
+  app adds no archive code or package; Files, Finder and every issue tracker open it. It is
+  written to the app's temporary folder, and the next export removes the last. Exports run one
+  at a time in the process, so two windows cannot remove each other's work. A failed export
+  leaves no folder and no part-written zip, and logs the error's kind. The export's folders are
+  mode 0700 and its files 0600. The share sheet offers it. Nothing is uploaded.
 
 ---
 
@@ -1281,7 +1349,7 @@ Each test guards a promise in this spec, at the lowest layer that proves it (`do
 | 11 | **Canary.** One random string goes through pane input, terminal output (on screen at bundle time), a chat send, a hook payload, a permission request a pane is still blocked on (its command, description and transcript), a Capcom turn on a test engine that also echoes it on stderr and in a provider error, a config label and an environment value. Afterwards no file under `<state>/logs`, `<state>/tallies`, `<state>/health.jsonl`, the friction log tails, `gff-hab status` output or the bundle (including `detect.json`) contains it. The config label is a name, not content: `hab.log` may hold it under a name key or in a legacy line, and the bundle replaces it. So the label is a second string, checked in the bundle and the status output only. A session name in a friction note's text is a third, checked in the bundle only | End to end | 5 | 8.2, 10.1, 10.2 |
 | 12 | Bundle redaction: the seeded fixture leaks nothing; a value hashes alike within one bundle and differently across two; each probe of the stage 5 review (control sequences, an IPv6 address before a colon, the secret shapes, the other homes, a line's own fields and keys, user-chosen config keys, a holder file name, a tally key, a long line, a bad friction trace) is a case | Unit | 5 | 8.3 |
 | 13 | A failed hook writes one `hook.log` line, exits 0, and stays within its budget | Integration | 5 | 4.4 |
-| 14 | The app's logging wrapper defaults to `.private`, and export holds `app.log` and payloads | Swift unit | 2, 6 | 4.10, 6.4 |
+| 14 | The app's logging wrapper defaults to `.private`, and export holds `app.log` and payloads, redacted by the Go code's pass 2 cases; the payload store keeps its cap | Swift unit | 2, 6 | 4.10, 6.4, 8.5 |
 
 Test 11 joins the must-have list in `docs/testing.md` when stage 5 lands.
 
