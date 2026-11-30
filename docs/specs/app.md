@@ -5053,8 +5053,8 @@ On iPhone and iPad, Settings is a tab (3.8) with four groups:
   settings", which opens the full page below.
 - **This iPhone** (or This iPad): Notifications, Face ID before Allow (`ssh.require_face_id`),
   Voice, and Usage warnings.
-- **Help and diagnostics:** "Show setting keys", SSH keys and habs, and Acknowledgements. The
-  footer says that Capcom and round settings live on their tabs.
+- **Help and diagnostics:** "Show setting keys", Diagnostics (`diagnostics.md` 8.5), SSH keys and
+  habs, and Acknowledgements. The footer says that Capcom and round settings live on their tabs.
 
 On iPad the four groups are the sidebar column of a split view and each page opens in the detail
 column (3.8).
@@ -5073,7 +5073,8 @@ The full page ("All settings" on iOS, the Settings window on the Mac, 3.8):
   groups of this page. Their sections keep the wording of each row.
 - **This Mac.** The Mac's Settings window puts the page under a General tab and adds a This
   Mac tab for what belongs to that Mac alone, kept on it outside the registry: "Show in the
-  menu bar" (3.17) and the quick entry shortcut (3.18).
+  menu bar" (3.17) and the quick entry shortcut (3.18). A third tab, Diagnostics, holds the
+  Diagnostics page (`diagnostics.md` 8.5).
 
 ### 20.8 Built choices in the app
 

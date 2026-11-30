@@ -265,8 +265,8 @@ public struct FlightdeckSettings<ThisMac: View>: View {
     }
 
     public var body: some View {
-        // Two tabs, as Mac apps' Settings windows have (app.md 20.7): the full Settings page,
-        // and what belongs to this Mac alone.
+        // Tabs, as Mac apps' Settings windows have (app.md 20.7): the full Settings page, what
+        // belongs to this Mac alone, and Diagnostics (diagnostics.md 8.5).
         TabView {
             Tab("General", systemImage: "gearshape") {
                 NavigationStack {
@@ -290,6 +290,9 @@ public struct FlightdeckSettings<ThisMac: View>: View {
                     thisMac
                 }
                 .formStyle(.grouped)
+            }
+            Tab("Diagnostics", systemImage: "stethoscope") {
+                NavigationStack { DiagnosticsPage(fleet: fleet) }
             }
         }
         .frame(minWidth: 520, idealWidth: 600, minHeight: 560, idealHeight: 720)

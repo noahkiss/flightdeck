@@ -292,11 +292,19 @@ public final class AppLogFile: Sendable {
     }
 }
 
-struct AppLogLine: Codable, Equatable {
-    let t: String
-    let lvl: String
-    let cat: String
-    let msg: String
+/// One line of `app.log`, and of the export's `unified.log`.
+public struct AppLogLine: Codable, Equatable, Sendable {
+    public let t: String
+    public let lvl: String
+    public let cat: String
+    public let msg: String
+
+    public init(t: String, lvl: String, cat: String, msg: String) {
+        self.t = t
+        self.lvl = lvl
+        self.cat = cat
+        self.msg = msg
+    }
 }
 
 private extension JSONEncoder {

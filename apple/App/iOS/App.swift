@@ -10,6 +10,9 @@ struct FlightdeckApp: App {
     init() {
         // app.log opens first, so the fleet's first lines reach it (diagnostics.md 4.10).
         AppLogFile.open()
+        // The run marker and MetricKit's payloads (diagnostics.md 6.4).
+        AppRunMarker.begin()
+        MetricKitCapture.start()
         let fleet = AppFleet.make()
         _fleet = State(initialValue: fleet)
         // Shortcuts, Siri, Spotlight and the controls reach the fleet (app.md 3.19).

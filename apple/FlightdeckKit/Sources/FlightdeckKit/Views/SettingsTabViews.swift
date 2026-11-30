@@ -37,7 +37,7 @@ struct SettingsTab: View {
                 if let settings = fleet.settings { LevelGroup(center: settings, board: board, push: fleet.push, usage: fleet.usage) }
                 device
                 Section {
-                    NavigationLink("Help and diagnostics") { HelpPage().navigationTitle("Help and diagnostics") }
+                    NavigationLink("Help and diagnostics") { HelpPage(fleet: fleet).navigationTitle("Help and diagnostics") }
                 } footer: {
                     Text("Usage warnings live on the usage bar. Capcom and round settings live on their tabs.")
                 }
@@ -276,8 +276,10 @@ struct FaceIDToggle: View {
     }
 }
 
-/// Help and diagnostics (app.md 20.7): the setting keys switch, SSH keys, acknowledgements.
+/// Help and diagnostics (app.md 20.7): the setting keys switch, the Diagnostics page, SSH keys,
+/// acknowledgements.
 struct HelpPage: View {
+    let fleet: Fleet
     @AppStorage(SettingKeys.showKeysDefault) private var showKeys = false
     @Environment(\.sshSetup) private var ssh
 
@@ -287,6 +289,9 @@ struct HelpPage: View {
                 Toggle("Show setting keys", isOn: $showKeys)
             } footer: {
                 Text("Shows each setting's key under its name in All settings, so a doc or an issue can name it.")
+            }
+            Section {
+                NavigationLink("Diagnostics") { DiagnosticsPage(fleet: fleet) }
             }
             if let ssh {
                 Section {
