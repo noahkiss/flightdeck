@@ -12,8 +12,8 @@ public struct AppDiagnosticsExport: Sendable {
     /// The longest line read from a log file; a longer one is left out and counted (8.3).
     public static let maxLine = 64 << 10
 
-    /// `app.log`; its old file is `app.log.1` beside it. Nil: no file.
-    public var appLog: URL?
+    /// The app's log file: `app.log`, and its old file `app.log.1` beside it. Nil: no file.
+    public var appLog: AppLogFile?
     public var payloads: MetricKitStore?
     public var versions: AppVersions
     /// The current run's unified log lines. A test passes its own.
@@ -21,7 +21,7 @@ public struct AppDiagnosticsExport: Sendable {
     public var identity: DiagRedactor.Identity
     public var now: @Sendable () -> Date
 
-    public init(appLog: URL?, payloads: MetricKitStore?, versions: AppVersions,
+    public init(appLog: AppLogFile?, payloads: MetricKitStore?, versions: AppVersions,
                 unified: @escaping @Sendable () -> [AppLogLine], identity: DiagRedactor.Identity,
                 now: @escaping @Sendable () -> Date = Date.init) {
         self.appLog = appLog
@@ -34,7 +34,7 @@ public struct AppDiagnosticsExport: Sendable {
 
     /// The app's own sources: its `app.log`, its payload store, this process's unified log.
     public static func standard(identity: DiagRedactor.Identity) -> AppDiagnosticsExport {
-        AppDiagnosticsExport(appLog: AppLogFile.shared?.url, payloads: .standard, versions: .current,
+        AppDiagnosticsExport(appLog: AppLogFile.shared, payloads: .standard, versions: .current,
                              unified: { UnifiedLog.currentRun() }, identity: identity)
     }
 
@@ -86,7 +86,8 @@ public struct AppDiagnosticsExport: Sendable {
 
         func put(_ path: String, _ data: Data) throws {
             let url = dir.appendingPathComponent(path)
-            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                   attributes: [.posixPermissions: 0o700])
             guard fm.createFile(atPath: url.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
                 throw CocoaError(.fileWriteUnknown)
             }
@@ -96,11 +97,12 @@ public struct AppDiagnosticsExport: Sendable {
         // versions.json holds version words only, and is kept.
         try put("versions.json", Self.encode(versions))
 
-        // app.log and its old file: each line's strings and keys get pass 2.
-        AppLogFile.shared?.flush()
+        // app.log and its old file: each line's strings and keys get pass 2. Both are read on the
+        // writer's queue, so a rotation cannot fall between the two reads.
         if let log = appLog {
-            for (url, name) in [(log.appendingPathExtension("1"), "app.log.1"), (log, "app.log")] {
-                guard let data = fm.contents(atPath: url.path) else {
+            let (old, current) = log.contents()
+            for (data, name) in [(old, "app.log.1"), (current, "app.log")] {
+                guard let data else {
                     if name == "app.log" { leftOut.append(.init(item: name, why: "no file")) }
                     continue
                 }
@@ -128,16 +130,21 @@ public struct AppDiagnosticsExport: Sendable {
         try put("unified.log", u)
 
         // The MetricKit payloads.
+        // The MetricKit payloads: exception text and container paths go first (`metricKit`),
+        // then pass 2.
         if let store = payloads {
-            for f in store.files() {
-                guard let data = fm.contents(atPath: f.path),
-                      let obj = try? JSONSerialization.jsonObject(with: data) else {
-                    leftOut.append(.init(item: "metrickit/" + f.lastPathComponent, why: "not JSON"))
+            for (name, data) in store.read() {
+                guard let data else {
+                    leftOut.append(.init(item: "metrickit/" + name, why: "not readable"))
                     continue
                 }
-                let clean = try JSONSerialization.data(withJSONObject: r.json(obj),
+                guard let obj = try? JSONSerialization.jsonObject(with: data) else {
+                    leftOut.append(.init(item: "metrickit/" + name, why: "not JSON"))
+                    continue
+                }
+                let clean = try JSONSerialization.data(withJSONObject: r.json(Self.metricKit(obj, r)),
                                                        options: [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes])
-                try put("metrickit/" + f.lastPathComponent, clean + Data([0x0a]))
+                try put("metrickit/" + name, clean + Data([0x0a]))
             }
         }
 
@@ -148,29 +155,83 @@ public struct AppDiagnosticsExport: Sendable {
         return manifest
     }
 
+    /// One export at a time in this process: two windows exporting at once would otherwise
+    /// remove each other's folder or zip.
+    private static let archiving = Mutex(())
+
     /// Writes the export as a .zip in `parent` and returns its URL. The folder it zips goes when
-    /// the archive is made, pass or fail. An earlier export in `parent` is removed first, so the
-    /// temporary folder holds one at most.
+    /// the archive is made, pass or fail, and so does a zip left part-written. An earlier export
+    /// in `parent` is removed first, so the temporary folder holds one at most. Exports run one at
+    /// a time.
     public func archive(in parent: URL = FileManager.default.temporaryDirectory) throws -> URL {
-        let fm = FileManager.default
-        for old in (try? fm.contentsOfDirectory(atPath: parent.path)) ?? [] where old.hasPrefix("flightdeck-app-diagnostics-") {
-            try? fm.removeItem(at: parent.appendingPathComponent(old))
+        try Self.archiving.withLock { _ in
+            let fm = FileManager.default
+            for old in (try? fm.contentsOfDirectory(atPath: parent.path)) ?? [] where old.hasPrefix("flightdeck-app-diagnostics-") {
+                try? fm.removeItem(at: parent.appendingPathComponent(old))
+            }
+            let name = folderName()
+            let dir = parent.appendingPathComponent(name, isDirectory: true)
+            let zip = parent.appendingPathComponent(name + ".zip")
+            defer { try? fm.removeItem(at: dir) }
+            do {
+                try write(to: dir)
+                // The file coordinator zips a folder for reading "for uploading"; its zip is
+                // temporary, so it is copied out inside the block.
+                var inner: Error?
+                var outer: NSError?
+                NSFileCoordinator().coordinate(readingItemAt: dir, options: .forUploading, error: &outer) { tmp in
+                    do { try fm.copyItem(at: tmp, to: zip) } catch { inner = error }
+                }
+                if let e = outer ?? inner { throw e }
+            } catch {
+                try? fm.removeItem(at: zip)
+                throw error
+            }
+            return zip
         }
-        let name = folderName()
-        let dir = parent.appendingPathComponent(name, isDirectory: true)
-        defer { try? fm.removeItem(at: dir) }
-        try write(to: dir)
-        let zip = parent.appendingPathComponent(name + ".zip")
-        try? fm.removeItem(at: zip)
-        // The file coordinator zips a folder for reading "for uploading"; its zip is temporary,
-        // so it is copied out inside the block.
-        var inner: Error?
-        var outer: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: dir, options: .forUploading, error: &outer) { tmp in
-            do { try fm.copyItem(at: tmp, to: zip) } catch { inner = error }
+    }
+
+    /// What goes from a MetricKit payload before pass 2 (diagnostics.md 8.5). An uncaught
+    /// Objective-C exception's message and arguments (`composedMessage`, each of `arguments`,
+    /// under `diagnosticMetaData.objectiveCexceptionReason`) become `<value>`: they hold text the
+    /// app passed in, never only constants and ids. Its `formatString`, `exceptionName`,
+    /// `exceptionType` and `className` stay. In every string, an iOS container's path up to its
+    /// UUID becomes `<container>`, counted under `home-path`: the UUID names this install.
+    static func metricKit(_ v: Any, _ r: DiagRedactor) -> Any {
+        switch v {
+        case let s as String:
+            return containerPaths(s, r)
+        case let a as [Any]:
+            return a.map { metricKit($0, r) }
+        case let d as [String: Any]:
+            var out: [String: Any] = [:]
+            for (k, e) in d {
+                switch k {
+                case "composedMessage" where e is String:
+                    out[k] = "<value>"
+                case "arguments":
+                    out[k] = (e as? [Any]).map { $0.map { _ in "<value>" } } ?? "<value>"
+                default:
+                    out[k] = metricKit(e, r)
+                }
+            }
+            return out
+        default:
+            return v
         }
-        if let e = outer ?? inner { throw e }
-        return zip
+    }
+
+    /// The prefix of a path in an iOS app's bundle, data or group container, up to and with the
+    /// container's UUID.
+    static let container = try! NSRegularExpression(
+        pattern: #"(?:/private)?/var/(?:containers|mobile/Containers)/(?:Bundle|Data|Shared)/(?:Application|AppGroup|PluginKitPlugin)/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"#)
+
+    static func containerPaths(_ s: String, _ r: DiagRedactor) -> String {
+        let range = NSRange(location: 0, length: (s as NSString).length)
+        let n = container.numberOfMatches(in: s, range: range)
+        guard n > 0 else { return s }
+        r.count("home-path", n)
+        return container.stringByReplacingMatches(in: s, range: range, withTemplate: "<container>")
     }
 
     static func encode<T: Encodable>(_ v: T) throws -> Data {
@@ -255,11 +316,18 @@ public struct AppVersions: Codable, Equatable, Sendable {
 /// launch is an unclean end, logged once. On iOS the system ends background apps, so an unclean
 /// end is common and not recorded: a crash shows as a MetricKit payload.
 public enum AppRunMarker {
+    /// The previous run as `versions.json` gives it.
     public struct Run: Codable, Equatable, Sendable {
         public var build: String
         public var started: String
         /// The run ended with a quit. Nil on iOS, which records no unclean end.
         public var clean: Bool?
+    }
+
+    /// The marker as the defaults hold it: open until the Mac app quits.
+    struct Stored: Codable {
+        var build: String
+        var started: String
         var open: Bool
     }
 
@@ -272,22 +340,29 @@ public enum AppRunMarker {
     /// Reads the previous run's marker and writes this run's. Call once, at launch.
     public static func begin(defaults: UserDefaults = .standard, build: String = AppVersions.current.appBuild,
                              now: Date = Date()) {
-        var prev = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Run.self, from: $0) }
+        let prev = swap(defaults: defaults, build: build, now: now)
+        last.withLock { $0 = prev }
+    }
+
+    /// Returns the previous run's marker and writes this run's. A test calls it directly, so it
+    /// leaves the process's `previous` alone.
+    static func swap(defaults: UserDefaults, build: String, now: Date) -> Run? {
+        let stored = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Stored.self, from: $0) }
+        var prev = stored.map { Run(build: $0.build, started: $0.started, clean: nil) }
         #if os(macOS)
-        if var p = prev {
-            p.clean = !p.open
-            prev = p
-            if p.open { AppLog(category: "diagnostics").notice("the previous run ended without a quit") }
+        if let s = stored {
+            prev?.clean = !s.open
+            if s.open { AppLog(category: "diagnostics").notice("the previous run ended without a quit") }
         }
         #endif
-        last.withLock { $0 = prev }
-        let run = Run(build: build, started: ISOTime.format(now), clean: nil, open: true)
+        let run = Stored(build: build, started: ISOTime.format(now), open: true)
         defaults.set(try? JSONEncoder().encode(run), forKey: key)
+        return prev
     }
 
     /// Marks this run as ended cleanly. The Mac app calls it when it quits.
     public static func end(defaults: UserDefaults = .standard) {
-        guard var run = defaults.data(forKey: key).flatMap({ try? JSONDecoder().decode(Run.self, from: $0) }) else { return }
+        guard var run = defaults.data(forKey: key).flatMap({ try? JSONDecoder().decode(Stored.self, from: $0) }) else { return }
         run.open = false
         defaults.set(try? JSONEncoder().encode(run), forKey: key)
     }

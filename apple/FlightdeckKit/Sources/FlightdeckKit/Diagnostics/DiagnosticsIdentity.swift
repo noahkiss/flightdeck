@@ -3,7 +3,7 @@ import HabAPI
 
 /// What pass 2's first rule replaces in the app's export (diagnostics.md 8.3, 8.5): this device's
 /// home folder, user name and host name, and each hab's label, endpoint user and host, host id and
-/// device id, with the projects and sessions the app knows.
+/// device id, with the projects, sessions (names and titles), rounds and groups the app knows.
 @MainActor
 public enum DiagnosticsIdentity {
     public static func make(board: Board) -> DiagRedactor.Identity {
@@ -26,7 +26,12 @@ public enum DiagnosticsIdentity {
                 add(e.host)
             }
             for p in h.state.store.projects.values { add(p.name) }
-            for s in h.state.store.sessions.values { add(s.name) }
+            for s in h.state.store.sessions.values {
+                add(s.name)
+                add(s.title)
+            }
+            for r in h.state.rounds.values { add(r.name) }
+            for g in h.state.groups.values { add(g.title) }
         }
         return DiagRedactor.Identity(home: NSHomeDirectory(), names: names)
     }
@@ -45,7 +50,9 @@ public enum DiagnosticsIdentity {
         var host = String(rest)
         if host.hasPrefix("["), let end = host.firstIndex(of: "]") {
             host = String(host[host.index(after: host.startIndex)..<end])
-        } else if let colon = host.lastIndex(of: ":"), host[host.index(after: colon)...].allSatisfy(\.isNumber) {
+        } else if let colon = host.lastIndex(of: ":"), host[host.index(after: colon)...].allSatisfy(\.isNumber),
+                  !host[..<colon].contains(":") {
+            // A port only after a host with no other colon: a bare IPv6 address keeps its last group.
             host = String(host[..<colon])
         }
         return host.isEmpty ? nil : (user, host)

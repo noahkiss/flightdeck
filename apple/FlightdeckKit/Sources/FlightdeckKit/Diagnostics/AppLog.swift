@@ -250,6 +250,14 @@ public final class AppLogFile: Sendable {
     /// Waits until every queued line is written. Tests call it.
     public func flush() { queue.sync {} }
 
+    /// The old file's and the current file's contents, read on the writer's queue after every
+    /// queued line, so no rotation falls between the two reads. Nil: no file.
+    public func contents() -> (old: Data?, current: Data?) {
+        queue.sync {
+            (FileManager.default.contents(atPath: oldURL.path), FileManager.default.contents(atPath: url.path))
+        }
+    }
+
     private func append(_ line: AppLogLine) {
         guard var data = try? JSONEncoder.sorted.encode(line) else { return }
         data.append(0x0a)

@@ -77,7 +77,7 @@ public final class DiagRedactor: Sendable {
         "group", "path", "err", "text", "count", "dur", "epoch", "comp", "proc", "msg", "suppressed",
         "lvl", "cat", "notice", "fault", "flightdeck", "diagnostics", "metrickit",
         "actions", "activity", "approvals", "capcom-cards", "chat-scroll", "config", "console", "device-context",
-        "lifecycle", "push", "rpc", "ssh", "terminal", "usage", "voice",
+        "conn", "lifecycle", "push", "rpc", "ssh", "terminal", "usage", "voice",
     ]
 
     /// The replacements per rule so far, every rule included.
@@ -85,7 +85,7 @@ public final class DiagRedactor: Sendable {
         counts.withLock { c in Dictionary(uniqueKeysWithValues: Self.rules.map { ($0, c[$0] ?? 0) }) }
     }
 
-    private func count(_ rule: String, _ n: Int = 1) {
+    func count(_ rule: String, _ n: Int = 1) {
         guard n > 0 else { return }
         counts.withLock { $0[rule, default: 0] += n }
     }
@@ -98,7 +98,9 @@ public final class DiagRedactor: Sendable {
 
     // MARK: JSON
 
-    /// Pass 2 on every string in a decoded JSON value, keys included.
+    /// Pass 2 on every string in a decoded JSON value, keys included. A key that names a secret
+    /// (`secretKey`) loses its whole value, of any type, to `<secret>`, as the Go code's `Line`
+    /// does: pass 2 alone sees the value without its key.
     public func json(_ v: Any) -> Any {
         switch v {
         case let s as String:
@@ -107,7 +109,14 @@ public final class DiagRedactor: Sendable {
             return a.map { json($0) }
         case let d as [String: Any]:
             var out: [String: Any] = [:]
-            for (k, e) in d { out[scrub(k)] = json(e) }
+            for (k, e) in d {
+                if Self.matches(R.secretAttr, k) {
+                    out[scrub(k)] = "<secret>"
+                    count("secret")
+                    continue
+                }
+                out[scrub(k)] = json(e)
+            }
             return out
         default:
             return v
@@ -166,6 +175,9 @@ public final class DiagRedactor: Sendable {
         static let lanName = re(#"\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:home\.arpa|localdomain|local|lan|home|internal)\b"#, .caseInsensitive)
         static let gitSCP = re(#"\b([A-Za-z0-9._-]+@[A-Za-z0-9.-]+:)(n:[0-9a-f]{8}|[A-Za-z0-9._~-]+)/(n:[0-9a-f]{8}|[A-Za-z0-9._~-]+)"#)
         static let gitURL = re(#"\b((ssh|git|git\+ssh|https?)://(?:[^\s/?#@"'<>]*@)?([A-Za-z0-9.-]+)(?::[0-9]+)?/)(n:[0-9a-f]{8}|[A-Za-z0-9._~-]+)/(n:[0-9a-f]{8}|[A-Za-z0-9._~-]+)"#)
+        /// A key that names a secret: the word alone or as the key's last part, such as
+        /// `token`, `api_key` or `session-password` (the Go code's `secretAttrRE`).
+        static let secretAttr = re(#"^(?:.*[_.-])?(?:token|secret|password|passwd|authorization|api_?key|private_?key)$"#, .caseInsensitive)
         static let placeholder = re(#"^<(?:secret|ip|host|email|key|blob|path|value)>"#)
     }
 

@@ -11,13 +11,13 @@ struct DiagnosticsPage: View {
     @State private var exporting = false
     @State private var archive: URL?
     @State private var failed = false
-
-    private var versions: AppVersions { .current }
+    /// Read once per refresh, off the main actor: it calls sysctl and reads the run marker.
+    @State private var versions: AppVersions?
 
     var body: some View {
         Form {
             Section {
-                LabeledContent("Version", value: "\(versions.appVersion) (\(versions.appBuild))")
+                LabeledContent("Version", value: versions.map { "\($0.appVersion) (\($0.appBuild))" } ?? "")
                 LabeledContent("Crash and hang reports", value: "\(payloads)")
                 LabeledContent("Recent app errors", value: "\(errors)")
             } header: {
@@ -90,11 +90,12 @@ struct DiagnosticsPage: View {
 
     private func refresh() async {
         let log = AppLogFile.shared?.url
-        let (p, e) = await Task.detached {
-            (MetricKitStore.standard?.count ?? 0, AppDiagnosticsCounts.recentErrors(appLog: log))
+        let (p, e, v) = await Task.detached {
+            (MetricKitStore.standard?.count ?? 0, AppDiagnosticsCounts.recentErrors(appLog: log), AppVersions.current)
         }.value
         payloads = p
         errors = e
+        versions = v
     }
 
     private func export() {
@@ -103,7 +104,14 @@ struct DiagnosticsPage: View {
         archive = nil
         let job = AppDiagnosticsExport.standard(identity: DiagnosticsIdentity.make(board: fleet.board))
         Task {
-            let result = await Task.detached { try? job.archive() }.value
+            let result = await Task.detached { () -> URL? in
+                do {
+                    return try job.archive()
+                } catch {
+                    AppLog(category: "diagnostics").error("export failed: \(kind: error)")
+                    return nil
+                }
+            }.value
             archive = result
             failed = result == nil
             exporting = false

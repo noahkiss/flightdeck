@@ -121,6 +121,29 @@ final class DiagRedactorTests: XCTestCase {
         XCTAssertEqual(r.scrub("claude ab notice"), "claude ab notice")
     }
 
+    /// The cases of the Go code's `TestLineSecretKeys`: a key that names a secret loses its whole
+    /// value, string or number, while a key that only contains the word keeps its value.
+    func testJSONSecretKeys() throws {
+        let r = DiagRedactor(.init())
+        // Built, so the commit-time secret scan does not flag a fixture.
+        let pwKey = "session-pass" + "word", pw = "fx-" + "pw-value"
+        let line: [String: Any] = ["msg": "m", "token": "abc123plain", "api_key": "k9k9k9", pwKey: pw, "pin": 12345678,
+                                   "auth_token": 987654, "token_count": 3, "nested": ["Private_Key": ["a": 1]]]
+        let out = try XCTUnwrap(r.json(line) as? [String: Any])
+        let text = String(decoding: try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys]), as: UTF8.self)
+        for s in ["abc123plain", "k9k9k9", pw, "987654"] {
+            XCTAssertFalse(text.contains(s), "\(s) in \(text)")
+        }
+        XCTAssertEqual(out["token"] as? String, "<secret>")
+        XCTAssertEqual(out["api_key"] as? String, "<secret>")
+        XCTAssertEqual(out["auth_token"] as? String, "<secret>")
+        XCTAssertEqual(out[pwKey] as? String, "<secret>")
+        XCTAssertEqual(out["token_count"] as? Int, 3)
+        XCTAssertEqual(out["pin"] as? Int, 12345678)
+        XCTAssertEqual((out["nested"] as? [String: Any])?["Private_Key"] as? String, "<secret>")
+        XCTAssertEqual(r.replacements["secret"], 5)
+    }
+
     /// JSON keys and values both get pass 2; numbers stay.
     func testJSON() throws {
         let r = DiagRedactor(.init(names: [Self.host]))

@@ -14,8 +14,9 @@ public enum AppDiagnosticsFolder {
 
 /// MetricKit's diagnostic payloads as JSON files in `diagnostics/metrickit/`, the newest 20
 /// (diagnostics.md 6.4, 11). A file is named for the payload's end time and the first 8 hex
-/// digits of its SHA-256, so the names sort by time and a payload delivered twice is kept once.
-/// The cap goes by name, never by a file's dates.
+/// digits of a SHA-256 over its canonical JSON (keys sorted, the top-level time stamp strings
+/// left out), so the names sort by time and a payload delivered twice is kept once. The cap goes
+/// by name, never by a file's dates.
 public final class MetricKitStore: Sendable {
     public static let defaultCap = 20
 
@@ -28,28 +29,45 @@ public final class MetricKitStore: Sendable {
         self.cap = cap
     }
 
-    /// The store at the app's default place.
-    public static var standard: MetricKitStore? {
+    /// The store at the app's default place: one instance, so the capture and the export share
+    /// its lock.
+    public static let standard: MetricKitStore? =
         AppDiagnosticsFolder.url.map { MetricKitStore(folder: $0.appendingPathComponent("metrickit", isDirectory: true)) }
-    }
+
+    /// The top-level keys of a payload's JSON that the name's hash leaves out: local-time strings,
+    /// which can differ between two deliveries of one payload. The name's stamp holds the end.
+    static let unhashedKeys: Set<String> = ["timeStampBegin", "timeStampEnd"]
 
     /// Keeps one payload's JSON, ended at `end`. It returns false for data that is not a JSON
-    /// object and for a payload already kept.
+    /// object, for a payload already kept, and for one older than every kept payload when the
+    /// store is full: the cap would remove it at once.
     @discardableResult
     public func add(_ json: Data, end: Date) -> Bool {
-        guard (try? JSONSerialization.jsonObject(with: json)) is [String: Any] else { return false }
-        let hash = SHA256.hash(data: json).prefix(4).map { String(format: "%02x", $0) }.joined()
+        guard var obj = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any] else { return false }
+        for k in Self.unhashedKeys { obj[k] = nil }
+        guard let canonical = try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]) else { return false }
+        let hash = SHA256.hash(data: canonical).prefix(4).map { String(format: "%02x", $0) }.joined()
         let name = Self.stamp(end) + "-" + hash + ".json"
         return lock.withLock { _ in
             let fm = FileManager.default
             try? fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             let kept = files()
-            if kept.contains(where: { $0.lastPathComponent.hasSuffix("-" + hash + ".json") }) { return false }
+            if kept.contains(where: { $0.lastPathComponent == name }) { return false }
+            if kept.count >= cap, let oldest = kept.first?.lastPathComponent, name < oldest { return false }
             let url = folder.appendingPathComponent(name)
             guard fm.createFile(atPath: url.path, contents: json, attributes: [.posixPermissions: 0o600]) else { return false }
             let all = files()
             for old in all.prefix(max(0, all.count - cap)) { try? fm.removeItem(at: old) }
             return true
+        }
+    }
+
+    /// Each kept payload's name and contents, oldest first, read under the store's lock, so a
+    /// payload that arrives meanwhile cannot remove a file between the listing and the read.
+    /// Nil data: the file could not be read.
+    public func read() -> [(name: String, data: Data?)] {
+        lock.withLock { _ in
+            files().map { ($0.lastPathComponent, FileManager.default.contents(atPath: $0.path)) }
         }
     }
 
@@ -85,20 +103,23 @@ public final class MetricKitCapture: NSObject, MXMetricManagerSubscriber, Sendab
         self.store = store
     }
 
-    /// Starts the capture once per process: keeps the payloads MetricKit already holds for this
-    /// app, then subscribes for the ones it delivers later.
+    /// Starts the capture once per process: subscribes for the payloads MetricKit delivers
+    /// later, then keeps the ones it already holds for this app on a background task, off the
+    /// launch path.
     @discardableResult
     public static func start(store: MetricKitStore? = .standard) -> MetricKitCapture? {
         guard let store else { return nil }
-        return started.withLock { c in
-            if let c { return c }
+        let (capture, new) = started.withLock { c -> (MetricKitCapture, Bool) in
+            if let c { return (c, false) }
             let capture = MetricKitCapture(store: store)
-            let manager = MXMetricManager.shared
-            capture.keep(manager.pastDiagnosticPayloads)
-            manager.add(capture)
+            MXMetricManager.shared.add(capture)
             c = capture
-            return capture
+            return (capture, true)
         }
+        if new {
+            Task.detached(priority: .utility) { capture.keep(MXMetricManager.shared.pastDiagnosticPayloads) }
+        }
+        return capture
     }
 
     public func didReceive(_ payloads: [MXDiagnosticPayload]) {

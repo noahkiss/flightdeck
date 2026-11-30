@@ -723,9 +723,16 @@ At start, before it writes its own marker, a process reads the previous one:
   `diagnostics/metrickit/`, the last 20 files. Daily metric payloads are not kept: the
   subscriber implements only the diagnostic callback.
   - At launch the app also stores `pastDiagnosticPayloads`, the payloads MetricKit already holds.
+    It reads them on a background task, after it subscribes, so the work stays off the launch
+    path.
   - A file is named `<yyyymmddThhmmssZ>-<hash>.json`: the payload's end time in UTC and the first
-    8 hex digits of the JSON's SHA-256. A payload delivered twice is stored once. The cap keeps
-    the 20 newest names; it never reads a file's dates. Files are mode 0600.
+    8 hex digits of a SHA-256 over its canonical JSON (keys sorted, the top-level
+    `timeStampBegin` and `timeStampEnd` strings left out, since they are local time). A payload
+    delivered twice is stored once, even after a time zone change. The cap keeps the 20 newest
+    names; it never reads a file's dates. When the store is full, a payload older than every
+    kept one is not stored: the cap would remove it at once, at each launch. Files are mode 0600.
+  - The capture and the export share one store and its lock, so a payload that arrives during
+    an export cannot remove a file between the export's listing and its read.
   - The code is `FlightdeckKit/Diagnostics/MetricKitStore.swift`. A test feeds payload JSON to
     the store, since a test cannot make MetricKit deliver.
 - A payload holds call stacks of addresses with binary images, not symbols. Symbolication needs the
@@ -735,7 +742,8 @@ At start, before it writes its own marker, a process reads the previous one:
 - **Run marker.** The app keeps the same marker in its defaults: this run's build and start time.
   On the Mac a quit marks it ended, so a marker still open at the next launch is an unclean end:
   the app logs one `notice` line, and `versions.json` (8.5) gives the previous run with
-  `clean: false`. On iOS an unclean end is common (the system ends background apps), so it is
+  `clean: false`. The marker's own open flag stays in the defaults; `versions.json` gives only
+  the build, the start and `clean`. On iOS an unclean end is common (the system ends background apps), so it is
   not recorded: a crash shows as a MetricKit payload, and `previous_run` has no `clean`.
 - Payloads are always kept, within the cap. There is no setting: a capped local file has one
   right answer (`app.md` 20.1).
@@ -1046,22 +1054,40 @@ a file a power loss filled with NUL bytes, is skipped to its end, left out and c
   |---|---|---|
   | `manifest.json` | Made by the export | Format version, time, file list with sizes, replacements per rule (every rule, zeros included), `unparsed_lines`, `long_lines`, items left out with why. No window: the app's files are capped instead |
   | `versions.json` | App version and build, OS and version, CPU arch, hardware model, the previous run's marker | Kept |
-  | `app.log`, `app.log.1` | 4.10 | Pass 2 on every string and key of each line |
+  | `app.log`, `app.log.1` | 4.10 | Pass 2 on every string and key of each line; a key that names a secret loses its whole value. Both files are read on the writer's queue, so a rotation cannot fall between the two reads |
   | `unified.log` | The current run's lines (4.10), as `app.log` lines | Pass 2 on the category and message |
-  | `metrickit/` | The stored payloads (6.4) | Pass 2 on every string and key. Binary UUIDs, offsets and addresses stay, so a dSYM still symbolicates |
+  | `metrickit/` | The stored payloads (6.4) | First an uncaught exception's message and arguments go, and an iOS container path loses its install UUID (below). Then pass 2 on every string and key. Binary UUIDs, offsets and addresses stay, so a dSYM still symbolicates |
 
 - **The passes in the app.** Pass 2 is `FlightdeckKit/Diagnostics/DiagRedactor.swift`, the Go
   code's rules in the Go code's order; its test runs every case of the Go test. Pass 1 has no
   app side: `AppLog` drops each private value before a line reaches a file (4.10). The first rule
   knows this device's home folder, user name and host name, and each hab's label, endpoint user
-  and host, host id and device id, with the names of its projects and sessions. Besides the Go
+  and host, host id and device id, with the names of its projects, sessions (names and titles),
+  rounds and groups. Besides the Go
   code's reserved words, the app's own are never names: its name, its log keys and levels, and
   its log categories, so a project named `flightdeck` leaves the bundle id in a payload as it is.
+  The trade-off: a hab or host named like one of these words stays readable wherever it
+  appears. A test ties the list to every `AppLog` category in the app's code.
+- **Secret-named keys.** As the Go code's `Line` does, a JSON key that names a secret (the word
+  alone or as the key's last part: `token`, `api_key`, `session-password`) loses its whole
+  value, of any type, to `<secret>`, counted under `secret`. A key that only contains the word,
+  such as `token_count`, keeps its value.
+- **MetricKit free text.** Pass 2 replaces only names the first rule knows and the shapes of
+  8.3, so a payload's free text is cut down first, as a panic message is (12):
+  - An uncaught Objective-C exception (`diagnosticMetaData.objectiveCexceptionReason`): its
+    `composedMessage` and each of its `arguments` become `<value>`. They hold text the app passed
+    in. Its `formatString`, `exceptionName`, `exceptionType` and `className` stay.
+  - In every string, an iOS container path up to its UUID
+    (`/private/var/containers/Bundle/Application/<UUID>`, the data and group containers too)
+    becomes `<container>`, counted under `home-path`: the UUID names this install. The image's
+    path inside the bundle stays.
 - A line cut short is left out and counted, and so is a line over 64 KiB, as in the bundle.
 - **The archive is a `.zip`.** The system makes it (`NSFileCoordinator`, for uploading), so the
   app adds no archive code or package; Files, Finder and every issue tracker open it. It is
-  written to the app's temporary folder, and the next export removes the last. The share sheet
-  offers it. Nothing is uploaded.
+  written to the app's temporary folder, and the next export removes the last. Exports run one
+  at a time in the process, so two windows cannot remove each other's work. A failed export
+  leaves no folder and no part-written zip, and logs the error's kind. The export's folders are
+  mode 0700 and its files 0600. The share sheet offers it. Nothing is uploaded.
 
 ---
 
