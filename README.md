@@ -99,6 +99,19 @@ To look around first, choose "Look around with demo data".
 - Apple silicon for the Mac app and for the hab on macOS. The hab on Linux runs on x86-64 and
   arm64.
 
+## Diagnostics
+
+Flightdeck sends nothing off your machines. Diagnostics stay where they are made:
+
+- **The hab** keeps its logs, crash and health records and local usage counts in its state
+  folder. `gff-hab bundle` writes a redacted archive of them that you can attach to a bug report.
+  `[diagnostics] tallies = false` in the hab's config turns the usage counts off.
+- **The app** keeps its own log and the crash and hang reports that iOS and macOS deliver, in its
+  app container. The Diagnostics page (iPhone and iPad: Help and diagnostics; the Mac: the Settings
+  window) shows them and exports a redacted archive through the share sheet.
+
+What each file holds, and what redaction removes: [docs/specs/diagnostics.md](docs/specs/diagnostics.md).
+
 ## Documentation
 
 - [The app](docs/specs/app.md): the status board, chat, terminal, approvals and notifications
