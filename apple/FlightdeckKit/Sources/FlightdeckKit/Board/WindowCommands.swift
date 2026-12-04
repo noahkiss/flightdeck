@@ -4,7 +4,7 @@ import Observation
 /// One menu command (app.md 3.13).
 public enum MenuCommand: String, CaseIterable, Sendable {
     case newSession, newWindow, openInNewWindow, find
-    case showChat, showTerminal, voice, stop, console
+    case showChat, showTerminal, showBoth, voice, stop, console
     case rename, restart, copyName, copyLink, close, markRead, markUnread
     case goSessions, goCapcom, goRounds, goSettings, nextNeedingYou, markAllRead
 }
@@ -16,11 +16,13 @@ public enum GoTarget: String, CaseIterable, Sendable {
 
 /// The open session's controls, as its session view registers them with its window.
 public struct SessionControls {
-    public enum Mode: Sendable { case chat, terminal }
+    public typealias Mode = SessionLayout
 
     public var target: SessionTarget
-    /// The Chat | Terminal switch's value; nil when the view shows no switch.
+    /// The layout switch's value; nil when the view shows no switch.
     public var mode: Mode?
+    /// The switch offers Both (iPad and Mac, not the Capcom view).
+    public var offersBoth = false
     public var setMode: (Mode) -> Void = { _ in }
     public var voiceAllowed = false
     public var voice: () -> Void = {}
@@ -90,6 +92,7 @@ public struct CommandState: Equatable, Sendable {
     public var offers: [SessionAction] = []
     public var hasControls = false
     public var mode: SessionControls.Mode?
+    public var offersBoth = false
     public var voiceAllowed = false
     public var working = false
     public var hasConsole = false
@@ -110,6 +113,7 @@ public struct CommandState: Equatable, Sendable {
         case .find: return board
         case .showChat: return hasControls && mode != nil && mode != .chat
         case .showTerminal: return hasControls && mode != nil && mode != .terminal
+        case .showBoth: return hasControls && offersBoth && mode != nil && mode != .both
         case .voice: return hasControls && voiceAllowed
         case .stop: return hasControls && working && !sheetUp
         case .console: return hasControls && hasConsole
@@ -146,6 +150,7 @@ extension WindowCommands {
         if let c = session {
             s.hasControls = true
             s.mode = c.mode
+            s.offersBoth = c.offersBoth
             s.voiceAllowed = c.voiceAllowed
             s.working = c.working
             s.hasConsole = c.hasConsole

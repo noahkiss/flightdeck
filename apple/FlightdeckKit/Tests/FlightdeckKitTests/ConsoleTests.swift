@@ -556,18 +556,49 @@ final class ConsoleTests: XCTestCase {
                                  projects: [Fixture.project("p1", name: "tide", sessions: sessions.map(\.id))], seq: 1, sessions: sessions))
     }
 
+    /// The console's name passes the hab's session name rule (1 to 64 of A-Z a-z 0-9 . _ -),
+    /// stays the same on every device, and differs for two sessions (app.md 6.3).
+    func testConsoleNameIsAValidSessionName() {
+        let a56 = String(repeating: "a", count: 56)
+        let a57 = String(repeating: "a", count: 57)
+        let a64 = String(repeating: "a", count: 64)
+        let a47 = String(repeating: "a", count: 47)
+        let cases: [(String, String)] = [
+            ("claude", "claude-console"),
+            ("api.v2_build-3", "api.v2_build-3-console"),
+            (a56, a56 + "-console"),
+            (a57, a47 + "-1a62c174-console"),
+            (a64, a47 + "-d96f0f85-console"),
+            ("my session", "my-session-540fa10b-console"),
+            ("tâche", "t-che-85b21490-console"),
+            ("", "session-811c9dc5-console"),
+        ]
+        let rule = /^[A-Za-z0-9._-]{1,64}$/
+        for (session, want) in cases {
+            let got = ConsoleOpener.name(forSessionNamed: session)
+            XCTAssertEqual(got, want, session)
+            XCTAssertNotNil(got.wholeMatch(of: rule), "\(got) breaks the hab's rule")
+        }
+        // Two long names that share their first 47 characters get two consoles.
+        let one = ConsoleOpener.name(forSessionNamed: String(repeating: "a", count: 60) + "xyz1")
+        let two = ConsoleOpener.name(forSessionNamed: String(repeating: "a", count: 60) + "xyz2")
+        XCTAssertNotEqual(one, two)
+        // A sanitised name and the valid name it resembles get two consoles.
+        XCTAssertNotEqual(ConsoleOpener.name(forSessionNamed: "my session"), ConsoleOpener.name(forSessionNamed: "my-session"))
+    }
+
     func testOpenerStartsAShellInTheSessionsProject() async throws {
         let o = OpenerCalls(store([Fixture.session("s1", name: "claude", pane: "%1", project: "p1")], panes: [Fixture.pane("%1", session: "s1")]))
         let pane = try await ConsoleOpener.open(session: "s1", calls: o.calls)
         XCTAssertEqual(pane, "%new")
-        XCTAssertEqual(o.created, [SessionCreateParams(name: "claude console", project: "p1")])
+        XCTAssertEqual(o.created, [SessionCreateParams(name: "claude-console", project: "p1")])
         XCTAssertEqual(o.closed, [])
     }
 
     func testOpenerReusesARunningConsole() async throws {
         let o = OpenerCalls(store([
             Fixture.session("s1", name: "claude", pane: "%1", project: "p1"),
-            Fixture.session("s2", name: "claude console", pane: "%2", project: "p1"),
+            Fixture.session("s2", name: "claude-console", pane: "%2", project: "p1"),
         ], panes: [Fixture.pane("%1", session: "s1"), Fixture.pane("%2", session: "s2")]))
         let pane = try await ConsoleOpener.open(session: "s1", calls: o.calls)
         XCTAssertEqual(pane, "%2")
@@ -575,7 +606,7 @@ final class ConsoleTests: XCTestCase {
     }
 
     func testOpenerReplacesAnExitedConsole() async throws {
-        let old = Fixture.session("s2", name: "claude console", pane: "%2", project: "p1", exited: true)
+        let old = Fixture.session("s2", name: "claude-console", pane: "%2", project: "p1", exited: true)
         let o = OpenerCalls(store([Fixture.session("s1", name: "claude", pane: "%1", project: "p1"), old],
                                   panes: [Fixture.pane("%1", session: "s1")]))
         let pane = try await ConsoleOpener.open(session: "s1", calls: o.calls)
@@ -589,7 +620,7 @@ final class ConsoleTests: XCTestCase {
     func testOpenerNeverClosesARunningConsole() async throws {
         let o = OpenerCalls(store([
             Fixture.session("s1", name: "claude", pane: "%1", project: "p1"),
-            Fixture.session("s2", name: "claude console", pane: "%2", project: "p1"),
+            Fixture.session("s2", name: "claude-console", pane: "%2", project: "p1"),
         ], panes: [Fixture.pane("%1", session: "s1")]))
         let pane = try await ConsoleOpener.open(session: "s1", calls: o.calls)
         XCTAssertEqual(pane, "%2")
@@ -599,7 +630,7 @@ final class ConsoleTests: XCTestCase {
         // Running with no pane yet: an error, and still nothing closed.
         let starting = OpenerCalls(store([
             Fixture.session("s1", name: "claude", pane: "%1", project: "p1"),
-            Fixture.session("s2", name: "claude console", pane: nil, project: "p1"),
+            Fixture.session("s2", name: "claude-console", pane: nil, project: "p1"),
         ], panes: [Fixture.pane("%1", session: "s1")]))
         do {
             _ = try await ConsoleOpener.open(session: "s1", calls: starting.calls)
@@ -616,7 +647,7 @@ final class ConsoleTests: XCTestCase {
         let o = OpenerCalls(st)
         o.cwd = "/work/tree-b"
         _ = try await ConsoleOpener.open(session: "s1", calls: o.calls)
-        XCTAssertEqual(o.created, [SessionCreateParams(cwd: "/work/tree-b", name: "sh console", project: "p1")])
+        XCTAssertEqual(o.created, [SessionCreateParams(cwd: "/work/tree-b", name: "sh-console", project: "p1")])
 
         let gone = OpenerCalls(st)
         gone.cwd = "/work/removed"
@@ -632,7 +663,7 @@ final class ConsoleTests: XCTestCase {
         let s1 = Fixture.session("s1", name: "claude", pane: "%1", project: "p1")
         let o = OpenerCalls(store([s1], panes: [Fixture.pane("%1", session: "s1")]))
         o.createErrors = [RPCError(code: -32000, message: "conflict", data: ErrorData(hint: "a session named it exists", kind: .conflict, seq: 1))]
-        o.storeAfterFailure = store([s1, Fixture.session("s9", name: "claude console", pane: "%9", project: "p1")],
+        o.storeAfterFailure = store([s1, Fixture.session("s9", name: "claude-console", pane: "%9", project: "p1")],
                                     panes: [Fixture.pane("%1", session: "s1"), Fixture.pane("%9", session: "s9")])
         let pane = try await ConsoleOpener.open(session: "s1", calls: o.calls)
         XCTAssertEqual(pane, "%9")
@@ -640,7 +671,7 @@ final class ConsoleTests: XCTestCase {
 
     func testIsConsole() {
         let a = Fixture.session("s1", name: "claude", pane: "%1", project: "p1")
-        let c = Fixture.session("s2", name: "claude console", pane: "%2", project: "p1")
+        let c = Fixture.session("s2", name: "claude-console", pane: "%2", project: "p1")
         let lone = Fixture.session("s3", name: "logs console", pane: "%3", project: "p1")
         let st = store([a, c, lone], panes: [])
         XCTAssertTrue(ConsoleOpener.isConsole(c, in: st))
