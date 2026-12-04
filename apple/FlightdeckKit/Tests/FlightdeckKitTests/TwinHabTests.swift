@@ -48,8 +48,9 @@ final class TwinHabTests: XCTestCase {
         await fleet.setActive(false)
     }
 
-    /// A device id stored with the entry and in the hab book: the twin never shows and never
-    /// connects. Removing the kept connection brings the twin back as its own hab.
+    /// A device id stored with the entry and in the hab book: the twin never shows. Once the
+    /// kept connection welcomes, the twin is stopped and a retry leaves it stopped. Removing the
+    /// kept connection brings the twin back as its own hab.
     func testStoredDeviceIDsKeepTheTwinOff() async {
         let hab = await sampleHab("desk-host")
         let book = HabBook(url: nil)
@@ -59,26 +60,58 @@ final class TwinHabTests: XCTestCase {
         fleet.add(HabConnection(id: "paired", transport: hab.transport(), timing: fastTiming()), label: "desk", device: hab.deviceID)
         fleet.noteDevices(from: book)
         XCTAssertEqual(fleet.twins, ["paired": "local"])
+        XCTAssertEqual(fleet.parked, [], "nothing stopped before the kept connection welcomes")
         XCTAssertEqual(fleet.board.habs.map(\.id), ["local"])
         XCTAssertEqual(fleet.board.habs.first?.label, "desk")
 
         await fleet.setActive(true)
         await eventually("online") { fleet.board.onlineCount == 1 }
-        try? await Task.sleep(for: .milliseconds(150))
-        let n = await hab.connectionCount
-        XCTAssertEqual(n, 1, "the twin is never started")
+        await eventually("parked") { fleet.parked == ["paired"] }
+        await eventually("one connection") { await hab.connectionCount == 1 }
+        XCTAssertEqual(fleet.board.habs.map(\.id), ["local"])
         await fleet.retryAll()
         try? await Task.sleep(for: .milliseconds(150))
         let m = await hab.connectionCount
-        XCTAssertEqual(m, 1, "a retry skips the twin")
+        XCTAssertEqual(m, 1, "a retry skips the parked twin")
 
         await fleet.remove(id: "local")
         XCTAssertEqual(fleet.twins, [:])
+        XCTAssertEqual(fleet.parked, [])
         XCTAssertEqual(fleet.board.habs.map(\.id), ["paired"])
         await eventually("twin online") { fleet.board.onlineCount == 1 }
         XCTAssertEqual(fleet.board.habs.first?.label, "desk")
         XCTAssertEqual(fleet.board.rows.count, 2)
         await fleet.setActive(false)
+    }
+
+    /// The first entry never connects; a later one with the same stored device id does. The
+    /// working one is kept and shows online; the broken one is stopped.
+    func testAStoredIDNeverHidesTheWorkingEntry() async {
+        let hab = await sampleHab("desk-host")
+        let fleet = Fleet()
+        fleet.add(HabConnection(id: "stale", transport: BrokenTransport(endpoint: "ssh old", error: "no route"), timing: fastTiming()),
+                  label: "desk", device: hab.deviceID)
+        fleet.add(HabConnection(id: "paired", transport: hab.transport(), timing: fastTiming()), label: nil, device: hab.deviceID)
+        XCTAssertEqual(fleet.board.habs.map(\.id), ["stale"])
+        await fleet.setActive(true)
+        await eventually("online") { fleet.board.onlineCount == 1 }
+        XCTAssertEqual(fleet.board.habs.map(\.id), ["paired"])
+        XCTAssertEqual(fleet.twins, ["stale": "paired"])
+        XCTAssertEqual(fleet.parked, ["stale"])
+        XCTAssertEqual(fleet.board.habs.first?.label, "desk", "the twin's label still names the hab")
+        await eventually("rows") { fleet.board.rows.count == 2 }
+        await fleet.setActive(false)
+    }
+
+    /// An empty device id names no hab: two such habs stay apart.
+    func testEmptyDeviceIDsNeverJoin() async {
+        let a = await sampleHab("desk-host")
+        let b = await sampleHab("build-host")
+        let fleet = Fleet()
+        fleet.add(HabConnection(id: "a", transport: a.transport(), timing: fastTiming()), label: nil, device: "")
+        fleet.add(HabConnection(id: "b", transport: b.transport(), timing: fastTiming()), label: nil, device: "")
+        XCTAssertEqual(fleet.twins, [:])
+        XCTAssertEqual(fleet.board.habs.count, 2)
     }
 
     /// A stored device id that is out of date: the welcomes split the pair, and both habs show.

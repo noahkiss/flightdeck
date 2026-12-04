@@ -3239,16 +3239,19 @@ The first app stage: the connection to every hab and the status board. Code in
   `socket`) or `ssh` (`host`, optional `command` and `options`). No file means the local hab
   only. Pairing replaces this list on the phone later.
 - **Twins.** The app keeps each connection's hab device id: the welcome's, else the one stored
-  before it connects (a pairing entry's, the hab book's). Connections with the same device id are
-  one hab. The first added is kept: the `habs.json` entries in order, then the SSH entries. The
-  others are twins: each is stopped, stays off the board, and feeds nothing (usage, settings,
-  Capcom, push, the hab book); a foreground or a retry does not start it. The kept hab shows its
-  own label, else the first label among its twins, else its host id: the Mac's local hab paired
-  with itself shows the pairing's label. A twin is its own hab again, back on the board and
-  connecting, when the kept connection is removed or welcomes with another device id. A stored
-  device id that is out of date splits that way at the first welcome. Design call: the twin is
-  stopped rather than kept as a standby, so the kept connection is the only one that serves the
-  hab; on one host both reach the same socket anyway.
+  before it connects (a pairing entry's, the hab book's). An empty id names no hab. Connections
+  with the same device id are one hab. Each group keeps the first added that has welcomed since
+  launch, else the first added: the `habs.json` entries in order, then the SSH entries. The
+  others are twins: each stays off the board and feeds nothing (usage, settings, Capcom, push,
+  the hab book). Once the kept connection has welcomed, its twins are stopped, and a foreground
+  or a retry does not start them. Before that they keep dialling unseen, so an id stored for an
+  entry that no longer connects never hides a working one: the first to welcome is kept. The kept
+  hab shows its own label, else the first label among its twins, else its host id: the Mac's local
+  hab paired with itself shows the pairing's label. A twin is its own hab again, back on the board
+  and connecting, when the kept connection is removed or welcomes with another device id; a stored
+  device id that is out of date splits that way at the first welcome. Design call: a stopped twin
+  is no standby. The kept connection alone serves the hab, and on one host both reach the same
+  socket anyway. Drafts and a restore saved under a twin's connection id stay with that id.
 - **No sandbox.** The Mac app drops the App Sandbox (owner decision: Developer ID, unsandboxed),
   so it can reach the local socket and run `ssh`. Its entitlements file holds only
   hardened-runtime keys: audio input, location and calendars (`macos-identity.md`).
@@ -4597,7 +4600,9 @@ What the app builds for QR pairing:
    order, the first `ssh-ed25519` host key from `host_keys` (else the first one) as the pinned
    key, the key id, the hab's device id from the code, and no command (the line forces
    `gff-hab connect`). Then it connects and runs one `hab.ping` before it adds the hab to the
-   board, as Add a hab by address does.
+   board, as Add a hab by address does. A hab the app already reaches another way (the Mac's own
+   hab over the local socket) stays one hab: the new entry is its twin and lends it its label
+   (10.5).
 5. **Refused.** Each `reason` gets one line: `token` "This code is not valid on this hab";
    `expired` "The code expired: run gff-hab pair again"; `declined` "Declined on the hab";
    `busy` "Another device is pairing: try again"; `version` "Update Flightdeck"; `failed` "The
