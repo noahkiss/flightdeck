@@ -149,7 +149,8 @@ func TestDrift(t *testing.T) {
 }
 
 // TestSessionOwner: Claude Code 2.1.319 writes session-owner records (account and organization
-// ids) several times a turn. They are known bookkeeping: no chat message, no warning, no drift.
+// ids) several times a turn, and 2.1.33x adds data-flow-records (tool names and event ids). Both
+// are known bookkeeping: no chat message, no warning, no drift.
 func TestSessionOwner(t *testing.T) {
 	var l logs
 	r := NewClaude(Config{Path: "testdata/claude-2.1.319.jsonl", Session: "s1", Logf: l.logf})

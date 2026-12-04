@@ -644,7 +644,7 @@ Built choices for the transcript reader (`internal/transcript`, `cmd/gff-hab/cha
   | `system` `local_command` | kind `event`, event `command`; left out when it printed nothing or is the caveat |
   | `system` `informational`, `api_error`, `local_command` whose content is not text; `informational` or `api_error` with no text | kind `event`, event `unknown`, plus one warning per subtype |
   | `system` `turn_duration`, `stop_hook_summary`, `scheduled_task_fire` | left out |
-  | `attachment`, titles, modes, request and file-history records, `session-owner` (account and organization ids, 2.1.319) (the list in `claude.go`) | left out |
+  | `attachment`, titles, modes, request and file-history records, `session-owner` (account and organization ids, 2.1.319), `data-flow-records` (tool names and event ids, 2.1.33x) (the list in `claude.go`) | left out |
   | records with `isSidechain` | left out (subagent transcripts are a later feature) |
   | any other type, system subtype or content block; a line that is not JSON | kind `event`, event `unknown`, text naming it, plus one warning per kind in the log |
 
