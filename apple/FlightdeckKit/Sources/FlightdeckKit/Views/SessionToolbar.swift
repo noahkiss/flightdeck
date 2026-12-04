@@ -15,7 +15,7 @@ public enum SessionToolbar {
 
     /// The items of a window kind, in their first order.
     public static func items(capcom: Bool) -> [Item] {
-        capcom ? Item.allCases : Item.allCases.filter { $0 != .view && $0 != .newConversation }
+        capcom ? Item.allCases : Item.allCases.filter { $0 != .newConversation }
     }
 
     /// Whether an item's control is on for this session: `session` says the target names a

@@ -94,6 +94,9 @@ public struct FlightdeckCommands: Commands {
             Button("Show Terminal") { window?.session?.setMode(.terminal) }
                 .keyboardShortcut("2", modifiers: [.option, .command])
                 .disabled(on(.showTerminal))
+            Button("Show Both") { window?.session?.setMode(.both) }
+                .keyboardShortcut("3", modifiers: [.option, .command])
+                .disabled(on(.showBoth))
             Divider()
             Button("Voice Mode") { window?.session?.voice() }
                 .keyboardShortcut("v", modifiers: [.option, .command])

@@ -64,8 +64,8 @@ struct TerminalPlaceholder: View {
     }
 }
 
-/// One session: chat first on the phone with a switch to the terminal; chat
-/// beside the terminal, about 50/50, on iPad and Mac (app.md 11).
+/// One session: chat first on the phone with a switch to the terminal; on iPad and Mac the
+/// switch also offers both side by side, about 50/50 (app.md 3.8, 11).
 public struct SessionView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model: ChatModel
@@ -74,7 +74,10 @@ public struct SessionView: View {
     /// A session window of its own (app.md 3.14): on the Mac its controls go in the window's
     /// toolbar.
     private let inWindow: Bool
-    @State private var mode: Mode
+    /// The owner's pick of layout in this view; nil until one, so the opening layout shows.
+    @State private var pick: SessionLayout?
+    /// The window's last pick (app.md 3.8, 3.12): the layout the next session opens in.
+    @SceneStorage("FlightdeckSessionLayout") private var savedLayout = ""
     @State private var consoleShown = false
     /// The content side panel (Mac, iPad) or sheet (iPhone), app.md 4.7.
     @State private var showFiles = Self.filesAtLaunch
@@ -98,15 +101,83 @@ public struct SessionView: View {
     @Environment(\.capcomView) private var capcomView
     /// Set when this session is the Capcom tab's root (app.md 4.10): its subtitle.
     @Environment(\.capcomTab) private var capcomTab
-    /// The session column's width (iPad): it decides side by side or the switch.
+    /// The session column's width (iPad): it decides whether Both fits.
     @State private var width: CGFloat = 1200
     /// The window's menus act on this session (app.md 3.13).
     @Environment(\.windowCommands) private var commands
 
-    enum Mode: String, CaseIterable, Identifiable {
-        case chat = "Chat"
-        case terminal = "Terminal"
-        var id: String { rawValue }
+    /// The layout the owner picked, or the one the session opens in (SessionLayout.opening).
+    /// A pick outside the phone and the Capcom view becomes the window's remembered layout.
+    private var mode: SessionLayout {
+        get {
+            pick ?? SessionLayout.opening(saved: savedLayout, compact: compact, capcom: model.context.isCapcom,
+                                          shell: model.context.harness == nil && model.target.session != nil, mac: Self.isMac)
+        }
+        nonmutating set {
+            pick = newValue
+            if !compact, !model.context.isCapcom { savedLayout = newValue.rawValue }
+        }
+    }
+
+    private static var isMac: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
+
+    /// The layouts the switch offers here.
+    private var layouts: [SessionLayout] {
+        #if os(iOS)
+        SessionLayout.offered(compact: compact, capcom: model.context.isCapcom, width: width - (showFiles ? 321 : 0))
+        #else
+        SessionLayout.offered(compact: compact, capcom: model.context.isCapcom, width: nil)
+        #endif
+    }
+
+    /// What shows now: the Capcom service has only its chat; Both needs the room for it.
+    private var shown: SessionLayout {
+        model.context.isCapcomService ? .chat : SessionLayout.shown(mode, offered: layouts)
+    }
+
+    /// The switch's binding: it shows what shows, and a change is the owner's pick.
+    private var layoutBinding: Binding<SessionLayout> {
+        Binding(get: { shown }, set: { mode = $0 })
+    }
+
+    /// The Chat | Terminal | Both switch (app.md 3.8).
+    private var layoutPicker: some View {
+        Picker("View", selection: layoutBinding) {
+            ForEach(layouts) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+    }
+
+    /// The chat's Terminal link, where the chat shows alone and a terminal is one pick away.
+    private var openTerminal: (() -> Void)? {
+        model.context.isCapcomService || (Self.isMac && model.context.isCapcom && !compact) ? nil : { mode = .terminal }
+    }
+
+    /// The session's chat, its terminal, or both side by side about 50/50 (app.md 3.8, 11).
+    @ViewBuilder private var layoutContent: some View {
+        switch shown {
+        case .chat:
+            ChatView(model: model, openTerminal: openTerminal, openVoice: { voiceShown = true }, focusComposer: focusComposer, draft: draftBinding)
+        case .terminal:
+            terminal.make(model.target)
+        case .both:
+            GeometryReader { geo in
+                HStack(spacing: 0) {
+                    ChatView(model: model, openVoice: { voiceShown = true }, focusComposer: focusComposer, draft: draftBinding)
+                        .frame(width: geo.size.width / 2)
+                    Divider()
+                    terminal.make(model.target)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
     }
 
     /// Debug builds only: `-FlightdeckShowFiles YES` opens the files panel or sheet at once.
@@ -144,12 +215,10 @@ public struct SessionView: View {
         self.compact = compact
         self.close = close
         self.inWindow = inWindow
-        // A session with no agent (a plain shell) opens in the terminal (app.md 11.1).
-        _mode = State(initialValue: model.context.harness == nil && model.target.session != nil ? .terminal : .chat)
         #if DEBUG
-        // Debug builds only: `-FlightdeckSessionMode Terminal` opens sessions in the terminal.
-        if let m = UserDefaults.standard.string(forKey: "FlightdeckSessionMode").flatMap(Mode.init(rawValue:)) {
-            _mode = State(initialValue: m)
+        // Debug builds only: `-FlightdeckSessionMode Terminal` (or Chat, Both) opens sessions so.
+        if let m = UserDefaults.standard.string(forKey: "FlightdeckSessionMode").flatMap(SessionLayout.init(rawValue:)) {
+            _pick = State(initialValue: m)
         }
         #endif
     }
@@ -157,12 +226,8 @@ public struct SessionView: View {
     public var body: some View {
         Group {
             if compact {
-                Group {
-                    switch model.context.isCapcomService ? .chat : mode {
-                    case .chat: ChatView(model: model, openTerminal: model.context.isCapcomService ? nil : { mode = .terminal }, openVoice: { voiceShown = true }, focusComposer: focusComposer, draft: draftBinding)
-                    case .terminal: terminal.make(model.target)
-                    }
-                }
+                // The phone shows one at a time: its switch offers no Both.
+                layoutContent
                 // The Chat | Terminal switch holds the middle of the bar, so the
                 // terminal's own controls never push it off (app.md 11).
                 .navigationTitle(capcomTab != nil ? "Capcom" : model.context.title)
@@ -171,13 +236,7 @@ public struct SessionView: View {
                     // The Capcom service has no pane: no Chat and Terminal switch (capcom-service.md 7.6).
                     // The Capcom tab keeps its title there; the switch goes in the More menu.
                     if !model.context.isCapcomService, capcomTab == nil {
-                        ToolbarItem(placement: .principal) {
-                            Picker("View", selection: $mode) {
-                                ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
-                            }
-                            .pickerStyle(.segmented)
-                            .fixedSize()
-                        }
+                        ToolbarItem(placement: .principal) { layoutPicker }
                     }
                     if model.target.session != nil, !model.context.isConsole, !model.context.isCapcomService {
                         ToolbarItem(placement: .secondaryAction) { consoleButton }
@@ -185,7 +244,7 @@ public struct SessionView: View {
                     ToolbarItem(placement: .secondaryAction) {
                         Button("Files", systemImage: "doc.on.doc") { showFiles = true }
                     }
-                    if mode == .chat, model.show != nil, !model.context.isCapcomService {
+                    if shown == .chat, model.show != nil, !model.context.isCapcomService {
                         ToolbarItem(placement: .secondaryAction) { ChatShowButton(shown: $chatShowShown) }
                     }
                     if model.context.takesFriction {
@@ -205,7 +264,7 @@ public struct SessionView: View {
                             ToolbarItem(placement: .secondaryAction) { newConversationButton }
                         }
                     }
-                    if mode == .chat {
+                    if shown == .chat {
                         ToolbarItem(placement: .primaryAction) {
                             VoiceButton(model: model, shown: $voiceShown)
                         }
@@ -272,41 +331,18 @@ public struct SessionView: View {
                           host: model.context.hostLabel)
         }
         .voiceMode($voiceShown, chat: model) {
-            mode = .chat
+            // The Keyboard control goes to the composer: Both keeps it in view.
+            if shown == .terminal { mode = .chat }
             focusComposer += 1
         }
     }
 
     #if os(iOS)
-    /// The narrowest session column that keeps chat and terminal side by side on iPad; below
-    /// it the Chat and Terminal switch joins the bar's controls (app.md 11).
-    static let sideBySideMin: CGFloat = 900
-
-    /// Chat and terminal side by side: a session with a pane, in a wide enough column.
-    private var sideBySide: Bool {
-        !model.context.isCapcom && width - (showFiles ? 321 : 0) >= Self.sideBySideMin
-    }
-
     /// iPad (app.md 3.8, 11): the session in the system bar of its column, with the title,
     /// a subtitle of harness, hab and model, and the controls as toolbar items.
     private var regular: some View {
         HStack(spacing: 0) {
-            if sideBySide {
-                GeometryReader { geo in
-                    HStack(spacing: 0) {
-                        ChatView(model: model, openVoice: { voiceShown = true }, focusComposer: focusComposer, draft: draftBinding)
-                            .frame(width: geo.size.width / 2)
-                        Divider()
-                        terminal.make(model.target)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-            } else {
-                switch model.context.isCapcomService ? .chat : mode {
-                case .chat: ChatView(model: model, openTerminal: model.context.isCapcomService ? nil : { mode = .terminal }, openVoice: { voiceShown = true }, focusComposer: focusComposer, draft: draftBinding)
-                case .terminal: terminal.make(model.target)
-                }
-            }
+            layoutContent
             if showFiles {
                 Divider()
                 ContentPanel(model: model.content)
@@ -320,14 +356,8 @@ public struct SessionView: View {
         .toolbar {
             // The switch sits with the controls, so the bar keeps the session's title.
             // Three glass groups (app.md 3.8): the switch, the session's actions, the More menu.
-            if !sideBySide, !model.context.isCapcomService {
-                ToolbarItem(placement: .primaryAction) {
-                    Picker("View", selection: $mode) {
-                        ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .fixedSize()
-                }
+            if !model.context.isCapcomService {
+                ToolbarItem(placement: .primaryAction) { layoutPicker }
                 ToolbarSpacer(.fixed, placement: .primaryAction)
             }
             ToolbarItemGroup(placement: .primaryAction) {
@@ -361,11 +391,11 @@ public struct SessionView: View {
         HStack {
             ChatHeader(context: model.context)
             Spacer()
+            if !model.context.isCapcomService {
+                layoutPicker
+                    .labelsHidden()
+            }
             if model.context.isCapcom {
-                if !model.context.isCapcomService {
-                    viewPicker
-                        .labelsHidden()
-                }
                 newConversationButton
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
@@ -400,27 +430,11 @@ public struct SessionView: View {
         .padding(.vertical, 8)
     }
 
-    /// The Mac's session: chat beside the terminal, or the Capcom conversation, and the files.
+    /// The Mac's session: the chat, the terminal or both, as the switch says, and the files.
+    /// The Capcom view (app.md 4.10) offers no Both: the conversation fills the width.
     private var macContent: some View {
         HStack(spacing: 0) {
-            if model.context.isCapcom {
-                // The Capcom view (app.md 4.10): the conversation fills the width;
-                // the terminal is one switch away.
-                switch model.context.isCapcomService ? .chat : mode {
-                case .chat: ChatView(model: model, openVoice: { voiceShown = true }, focusComposer: focusComposer, draft: draftBinding)
-                case .terminal: terminal.make(model.target)
-                }
-            } else {
-                GeometryReader { geo in
-                    HStack(spacing: 0) {
-                        ChatView(model: model, openVoice: { voiceShown = true }, focusComposer: focusComposer, draft: draftBinding)
-                            .frame(width: geo.size.width / 2)
-                        Divider()
-                        terminal.make(model.target)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-            }
+            layoutContent
             if showFiles {
                 Divider()
                 ContentPanel(model: model.content)
@@ -447,7 +461,7 @@ public struct SessionView: View {
     @ToolbarContentBuilder
     private var capcomToolbar: some CustomizableToolbarContent {
         ToolbarItem(id: SessionToolbar.Item.view.rawValue, placement: .primaryAction) {
-            viewPicker.disabled(!on(.view))
+            layoutPicker.disabled(!on(.view))
         }
         ToolbarItem(id: SessionToolbar.Item.newConversation.rawValue, placement: .primaryAction) {
             newConversationButton
@@ -455,9 +469,12 @@ public struct SessionView: View {
         sharedToolbar
     }
 
-    /// An agent session window's toolbar: the Capcom window's without its two Capcom items.
+    /// An agent session window's toolbar: the Capcom window's without New conversation.
     @ToolbarContentBuilder
     private var agentToolbar: some CustomizableToolbarContent {
+        ToolbarItem(id: SessionToolbar.Item.view.rawValue, placement: .primaryAction) {
+            layoutPicker.disabled(!on(.view))
+        }
         sharedToolbar
     }
 
@@ -476,15 +493,6 @@ public struct SessionView: View {
         ToolbarItem(id: SessionToolbar.Item.friction.rawValue, placement: .primaryAction) {
             frictionButton.disabled(!on(.friction))
         }
-    }
-
-    /// The Chat | Terminal switch.
-    private var viewPicker: some View {
-        Picker("View", selection: $mode) {
-            ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
-        }
-        .pickerStyle(.segmented)
-        .fixedSize()
     }
 
     /// Shows or hides the files panel.
@@ -513,26 +521,23 @@ public struct SessionView: View {
 
     /// What the Session menu needs to know (app.md 3.13); a change registers the controls again.
     private struct ControlsKey: Equatable {
-        var mode: Mode?
+        var mode: SessionLayout?
+        var both: Bool
         var voice: Bool
         var working: Bool
         var console: Bool
     }
 
-    /// The Chat | Terminal switch shows: the phone layout, an iPad column too narrow for side
-    /// by side, or the Mac's Capcom view.
+    /// The layout switch shows: everywhere but the Capcom service and the phone's Capcom tab
+    /// (where the More menu swaps chat and terminal).
     private var hasSwitch: Bool {
         guard !model.context.isCapcomService else { return false }
-        if compact { return capcomTab == nil }
-        #if os(iOS)
-        return !sideBySide
-        #else
-        return model.context.isCapcom
-        #endif
+        return !compact || capcomTab == nil
     }
 
     private var controlsKey: ControlsKey {
-        ControlsKey(mode: hasSwitch ? mode : nil,
+        ControlsKey(mode: hasSwitch ? shown : nil,
+                    both: hasSwitch && layouts.contains(.both),
                     voice: voiceKit != nil && VoiceButton.allowed(model),
                     working: (model.context.agentStatus == .working || model.thread?.typing == true) && model.context.online,
                     console: model.target.session != nil && !model.context.isConsole && !model.context.isCapcomService)
@@ -542,8 +547,9 @@ public struct SessionView: View {
         guard let commands else { return }
         let k = controlsKey
         var c = SessionControls(target: model.target)
-        c.mode = k.mode.map { $0 == .chat ? .chat : .terminal }
-        c.setMode = { mode = $0 == .chat ? .chat : .terminal }
+        c.mode = k.mode
+        c.offersBoth = k.both
+        c.setMode = { mode = $0 }
         c.voiceAllowed = k.voice
         c.voice = {
             if VoiceAudio.permissionDenied {
@@ -576,9 +582,9 @@ public struct SessionView: View {
 
     /// The Capcom tab's More menu item that swaps the chat and the pane Capcom's terminal.
     private var capcomModeButton: some View {
-        Button(mode == .chat ? "Show terminal" : "Show chat",
-               systemImage: mode == .chat ? "terminal" : "bubble.left.and.bubble.right") {
-            mode = mode == .chat ? .terminal : .chat
+        Button(shown == .chat ? "Show terminal" : "Show chat",
+               systemImage: shown == .chat ? "terminal" : "bubble.left.and.bubble.right") {
+            mode = shown == .chat ? .terminal : .chat
         }
     }
 
