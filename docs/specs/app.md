@@ -3114,6 +3114,9 @@ The connection follows `transport.md`. This section says what the app does.
   `host`. Data streams open per visible pane on the same SSH connection (`transport.md` 4.4).
 - **The Mac app on its own host** uses the local socket. No pairing (`transport.md` 7.1). On other
   hosts it uses the system sshd with the user's keys, or pairs as the phone does.
+- **One hab, one entry on the board.** A hab is known by its device id. Two connections that reach
+  one hab (the Mac's local socket and a pairing with its own host, or two entries for one host)
+  show as one hab, with one set of rows, one badge count and one set of usage readings (10.5).
 - **Before the embedded server is on.** A hab pairs by QR through `gff-hab pair`, which writes the
   device's key to the system sshd's authorized keys as a restricted line (`transport.md` 6.1). The
   app then runs `gff-hab connect` over SSH. The fallback stays: the app shows its public key to
@@ -3235,6 +3238,17 @@ The first app stage: the connection to every hab and the status board. Code in
   the path in `$FLIGHTDECK_HABS`. Each entry has a `label` and exactly one of `local` (optional
   `socket`) or `ssh` (`host`, optional `command` and `options`). No file means the local hab
   only. Pairing replaces this list on the phone later.
+- **Twins.** The app keeps each connection's hab device id: the welcome's, else the one stored
+  before it connects (a pairing entry's, the hab book's). Connections with the same device id are
+  one hab. The first added is kept: the `habs.json` entries in order, then the SSH entries. The
+  others are twins: each is stopped, stays off the board, and feeds nothing (usage, settings,
+  Capcom, push, the hab book); a foreground or a retry does not start it. The kept hab shows its
+  own label, else the first label among its twins, else its host id: the Mac's local hab paired
+  with itself shows the pairing's label. A twin is its own hab again, back on the board and
+  connecting, when the kept connection is removed or welcomes with another device id. A stored
+  device id that is out of date splits that way at the first welcome. Design call: the twin is
+  stopped rather than kept as a standby, so the kept connection is the only one that serves the
+  hab; on one host both reach the same socket anyway.
 - **No sandbox.** The Mac app drops the App Sandbox (owner decision: Developer ID, unsandboxed),
   so it can reach the local socket and run `ssh`. Its entitlements file holds only
   hardened-runtime keys: audio input, location and calendars (`macos-identity.md`).
@@ -3960,7 +3974,8 @@ widget snapshot), `FlightdeckKit/Usage/` (book, alerts, center, views), `apple/W
   connections (one hab reached two ways) stays with the connection that has it. When that
   connection goes offline, the account moves at once to an online connection that holds the same
   reading. A read time that does not parse keeps the time held for the same values, so the same
-  reading again is no change. The same reading again from the same hab keeps its arrival time, so
+  reading again is no change. Two connections to one hab on one device are twins (10.5), so only
+  the kept one feeds the book. The same reading again from the same hab keeps its arrival time, so
   an account with no windows ages. A degraded account with no windows (the hab read nothing)
   never replaces another hab's reading that has windows, is not degraded and is not stale. Such
   a reading from another hab replaces a held degraded account with no windows, whatever its

@@ -139,7 +139,7 @@ public final class Fleet {
     /// `probe`, a connection that looks online pings and reconnects when the ping goes unanswered.
     public func retryAll(probe: Bool = false) async {
         retries += 1
-        for c in connections {
+        for c in connections where twins[c.id] == nil {
             await c.retryNow()
             if probe { await c.probe() }
         }
@@ -158,15 +158,91 @@ public final class Fleet {
         self.init(board: Board())
     }
 
-    /// Adds a hab connection and feeds its states to the board.
-    public func add(_ conn: HabConnection, label: String?) {
+    // MARK: - Twins: one hab reached by two connections (app.md 10.5)
+
+    /// Twin connection id to the id of the connection kept for its hab. A twin reaches the same
+    /// hab (the same device id) as a connection added before it: it is stopped and stays off the
+    /// board, and nothing else in the app hears from it.
+    public private(set) var twins: [String: String] = [:]
+    /// Each connection's hab device id: its last welcome's, else the one stored for it.
+    private var devices: [String: String] = [:]
+    /// Each connection's own label, as added.
+    private var ownLabels: [String: String] = [:]
+
+    /// Notes the device id stored for a connection (a pairing entry, the hab book) before it
+    /// welcomes, so a twin never shows. A welcome's device id replaces it.
+    public func noteDevice(_ device: String, connection id: String) {
+        guard devices[id] == nil, connections.contains(where: { $0.id == id }) else { return }
+        devices[id] = device
+        resolveTwins()
+    }
+
+    /// Notes the device ids the hab book holds for connections that have none yet.
+    public func noteDevices(from book: HabBook) {
+        for c in connections where devices[c.id] == nil {
+            if let d = book.entry(connection: c.id)?.device { devices[c.id] = d }
+        }
+        resolveTwins()
+    }
+
+    /// Groups the connections by device id. The first added of each group is kept; the rest
+    /// are twins. The kept hab shows its own label, else the first label among its twins.
+    private func resolveTwins() {
+        var kept: [String: String] = [:]
+        var next: [String: String] = [:]
+        for c in connections {
+            guard let d = devices[c.id] else { continue }
+            if let k = kept[d] { next[c.id] = k } else { kept[d] = c.id }
+        }
+        let old = twins
+        twins = next
+        for c in connections where next[c.id] != nil && old[c.id] == nil { hideTwin(c) }
+        for c in connections where old[c.id] != nil && next[c.id] == nil { showTwin(c) }
+        for c in connections where next[c.id] == nil {
+            let label = ownLabels[c.id] ?? connections.lazy.filter { next[$0.id] == c.id }.compactMap { self.ownLabels[$0.id] }.first
+            board.setLabel(id: c.id, label: label)
+        }
+    }
+
+    /// A connection became a twin: off the board and out of every center, and stopped.
+    private func hideTwin(_ conn: HabConnection) {
+        log.info("connection \(conn.id) reaches the same hab as \(self.twins[conn.id] ?? ""): kept off the board")
+        board.unregister(id: conn.id)
+        push?.forget(id: conn.id)
+        book?.forget(connection: conn.id)
+        usage?.book.forget(habID: conn.id)
+        settings?.forget(habID: conn.id)
+        capcom.forget(habID: conn.id)
+        Task { await conn.stop() }
+        badgeChanged()
+        publishSessions()
+    }
+
+    /// A twin is its own hab again: back on the board, connected while the app is visible.
+    private func showTwin(_ conn: HabConnection) {
+        board.register(id: conn.id, label: ownLabels[conn.id], endpoint: conn.transport.endpoint)
+        if isActive { Task { await conn.start() } }
+    }
+
+    /// Adds a hab connection and feeds its states to the board. `device` is the hab's device
+    /// id when it is stored with the entry (a pairing), so a twin is known before it connects.
+    public func add(_ conn: HabConnection, label: String?, device: String? = nil) {
         connections.append(conn)
+        if let label { ownLabels[conn.id] = label }
         board.register(id: conn.id, label: label, endpoint: conn.transport.endpoint)
+        if let device { devices[conn.id] = device }
+        resolveTwins()
         let b = board
         consumers.append(Task { @MainActor [weak self] in
             var lastSnapshot = 0
             var lastCatalog = 0
             for await s in conn.updates {
+                if let self, let d = s.welcome?.deviceId, self.devices[conn.id] != d {
+                    self.devices[conn.id] = d
+                    self.resolveTwins()
+                }
+                // A twin's states go nowhere; it is stopped once known.
+                if self?.twins[conn.id] != nil { continue }
                 b.update(conn.id, s)
                 self?.settings?.update(habID: conn.id, label: b.habs.first { $0.id == conn.id }?.label ?? conn.id, state: s)
                 self?.refreshChats(habID: conn.id)
@@ -201,16 +277,19 @@ public final class Fleet {
                 self?.publishSessions()
             }
         })
-        if isActive {
+        if isActive, twins[conn.id] == nil {
             Task { await conn.start() }
         }
     }
 
-    /// Stops a hab's connection and removes it and its rows.
+    /// Stops a hab's connection and removes it and its rows. Its twins are their own habs again.
     public func remove(id: String) async {
         guard let i = connections.firstIndex(where: { $0.id == id }) else { return }
         let conn = connections.remove(at: i)
         consumers.remove(at: i).cancel()
+        devices[id] = nil
+        ownLabels[id] = nil
+        resolveTwins()
         await conn.stop()
         board.unregister(id: id)
         push?.forget(id: id)
@@ -311,8 +390,8 @@ public final class Fleet {
             check?.cancel()
             if active {
                 log.info("foreground: connecting \(self.connections.count) habs")
-                for c in connections { await c.start() }
-                for c in connections { await c.retryNow() }
+                for c in connections where twins[c.id] == nil { await c.start() }
+                for c in connections where twins[c.id] == nil { await c.retryNow() }
                 terminals.setActive(true)
                 focus.setActive(true)
                 Task { @MainActor [weak self] in await self?.capcom.deviceContext?.appOpened() }
