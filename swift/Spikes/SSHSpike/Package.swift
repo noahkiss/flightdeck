@@ -7,8 +7,8 @@ let package = Package(
     name: "SSHSpike",
     platforms: [.macOS(.v14)],
     dependencies: [
-        .package(url: "https://github.com/apple/swift-nio-ssh", exact: "0.15.2"),
-        .package(url: "https://github.com/apple/swift-nio", from: "2.105.2"),
+        .package(url: "https://github.com/apple/swift-nio-ssh", exact: "0.15.3"),
+        .package(url: "https://github.com/apple/swift-nio", from: "2.105.3"),
     ],
     targets: [
         .executableTarget(
