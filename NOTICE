@@ -188,7 +188,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
 github.com/dlclark/regexp2/v2
-Version: v2.13.3
+Version: v2.14.0
 Source: https://pkg.go.dev/github.com/dlclark/regexp2/v2
 Licence: see the text below
 In: gff-hab
@@ -1406,7 +1406,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
 modernc.org/sqlite
-Version: v1.63.0
+Version: v1.64.0
 Source: https://pkg.go.dev/modernc.org/sqlite
 Licence: see the text below
 In: gff, gff-hab
