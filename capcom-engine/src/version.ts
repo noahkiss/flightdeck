@@ -6,4 +6,4 @@
 declare const __GFF_ENGINE_VERSION__: string | undefined;
 export const ENGINE_VERSION = typeof __GFF_ENGINE_VERSION__ === 'string' ? __GFF_ENGINE_VERSION__ : 'dev';
 export const SDK_VERSION = '0.3.337';
-export const CODEX_SDK_VERSION = '0.174.0';
+export const CODEX_SDK_VERSION = '0.175.0';
