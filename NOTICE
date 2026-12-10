@@ -3332,7 +3332,7 @@ In: gff-hab (embedded data)
 
 ==============================================================================
 sherpa-onnx
-Version: 2.0.3
+Version: 2.0.4
 Source: https://github.com/k2-fsa/sherpa-onnx
 Licence: Apache-2.0
 In: gff-hab-speech (static library)
@@ -9497,7 +9497,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 ==============================================================================
 kaldi-native-fbank
-Version: 1.23.1 (the version sherpa-onnx pins)
+Version: 1.23.3 (the version sherpa-onnx pins)
 Source: https://github.com/csukuangfj/kaldi-native-fbank
 Licence: Apache-2.0
 In: gff-hab-speech (inside the sherpa-onnx static library)
@@ -9565,7 +9565,7 @@ USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
 kaldi-decoder
-Version: 0.4.0 (the version sherpa-onnx pins)
+Version: 0.6.5 (the version sherpa-onnx pins)
 Source: https://github.com/k2-fsa/kaldi-decoder
 Licence: Apache-2.0
 In: gff-hab-speech (inside the sherpa-onnx static library)
@@ -9575,7 +9575,7 @@ In: gff-hab-speech (inside the sherpa-onnx static library)
 
 ==============================================================================
 kaldifst
-Version: 1.9.0 (the version sherpa-onnx pins)
+Version: 1.9.2 (the version sherpa-onnx pins)
 Source: https://github.com/k2-fsa/kaldifst
 Licence: Apache-2.0
 In: gff-hab-speech (inside the sherpa-onnx static library)
@@ -9795,7 +9795,7 @@ In: gff-hab-speech (inside the sherpa-onnx static library)
 
 ==============================================================================
 kaldi-hmm-gmm
-Version: 1.2.1 (the version sherpa-onnx pins)
+Version: 1.4.0 (the version sherpa-onnx pins)
 Source: https://github.com/csukuangfj/kaldi-hmm-gmm
 Licence: Apache-2.0
 In: gff-hab-speech (inside the sherpa-onnx static library)
@@ -10496,7 +10496,7 @@ POSSIBILITY OF SUCH LOSS OR DAMAGES.
 
 ==============================================================================
 OpenFst
-Version: 1.8.5-2026-07-09 (the version sherpa-onnx pins)
+Version: 1.8.5-2026-11-21 (the version sherpa-onnx pins)
 Source: https://github.com/csukuangfj/openfst
 Licence: Apache-2.0
 In: gff-hab-speech (inside the sherpa-onnx static library)
