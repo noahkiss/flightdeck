@@ -856,7 +856,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
 go.mitchellh.com/libghostty
-Version: v0.0.0-20261123035439-5bbe1d0d0990
+Version: v0.0.0-20261210001628-889c7843ea1c
 Source: https://pkg.go.dev/go.mitchellh.com/libghostty
 Licence: see the text below
 In: gff, gff-hab
@@ -3121,7 +3121,7 @@ In: gff-hab
 
 ==============================================================================
 Ghostty
-Version: 74d1983f27eb004ef442c8353bd703eba19c93b6
+Version: 45b9942a498931ac9cb2bc638f1e0608fce4d6a6
 Source: https://github.com/ghostty-org/ghostty
 Licence: MIT
 In: gff, gff-hab (libghostty-vt, built with the patches in third_party/ghostty/patches of the Flightdeck repository)
@@ -3152,7 +3152,7 @@ SOFTWARE.
 
 ==============================================================================
 Zig standard library
-Version: 0.17.1
+Version: 0.17.0
 Source: https://ziglang.org
 Licence: MIT
 In: gff, gff-hab (compiled into libghostty-vt)
