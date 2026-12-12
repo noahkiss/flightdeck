@@ -5,5 +5,5 @@
 // release's version, the same as gff-hab's). gff-hab warns when the two differ.
 declare const __GFF_ENGINE_VERSION__: string | undefined;
 export const ENGINE_VERSION = typeof __GFF_ENGINE_VERSION__ === 'string' ? __GFF_ENGINE_VERSION__ : 'dev';
-export const SDK_VERSION = '0.3.341';
-export const CODEX_SDK_VERSION = '0.177.1';
+export const SDK_VERSION = '0.3.346';
+export const CODEX_SDK_VERSION = '0.177.3';
