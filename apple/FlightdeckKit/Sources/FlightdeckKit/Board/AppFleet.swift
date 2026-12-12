@@ -183,6 +183,8 @@ public enum AppFleet {
     static func addPush(to fleet: Fleet, environment env: [String: String]) {
         let book = HabBook(url: HabBook.path(environment: env))
         fleet.book = book
+        // A connection whose hab another connection reaches stays off the board (app.md 10.5).
+        fleet.noteDevices(from: book)
         fleet.push = PushRegistrar()
         let keys = fleet.ssh?.keys
         let listURL = SSHHabList.path(environment: env)
