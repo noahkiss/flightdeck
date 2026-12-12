@@ -62,7 +62,7 @@ Contents
 
 ==============================================================================
 Go standard library and runtime
-Version: go1.27.4
+Version: go1.27.5
 Source: https://go.dev
 Licence: BSD-3-Clause
 In: gff, gff-hab, gff-hab-holder, gff-hab-speech
