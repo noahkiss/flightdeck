@@ -122,7 +122,7 @@ jobs:
   # concurrency-key, compilation cache store and logs artifact, so the three never cancel each
   # other or share a cache key. Only the iOS and macOS jobs save the SwiftPM entry: the job that
   # runs only `swift test` would save it without the cloned packages the builds use.
-  # Xcode 27.2 by path on the xcode-27 image; never the image default or a beta (spec 4).
+  # Xcode 27.3 by path on the xcode-27 image; never the image default or a beta (spec 4).
   swift:
     name: Swift tests
     needs: plan
@@ -132,7 +132,7 @@ jobs:
     uses: noahkiss/workflows/.github/workflows/xcode-ci.yml@main
     with:
       runner: xcode-27
-      xcode-app: /Applications/Xcode_27.2.app
+      xcode-app: /Applications/Xcode_27.3.app
       swift-test-dirs: |
         swift/HabAPI
         apple/FlightdeckKit
@@ -162,7 +162,7 @@ jobs:
     uses: noahkiss/workflows/.github/workflows/xcode-ci.yml@main
     with:
       runner: xcode-27
-      xcode-app: /Applications/Xcode_27.2.app
+      xcode-app: /Applications/Xcode_27.3.app
       generate: ${{ needs.plan.outputs.builds == 'true' && 'apple/scripts/generate.sh' || '' }}
       project: apple/Flightdeck.xcodeproj
       builds: ${{ needs.plan.outputs.builds == 'true' && 'FlightdeckiOS | generic/platform=iOS Simulator' || '' }}
@@ -195,7 +195,7 @@ jobs:
     uses: noahkiss/workflows/.github/workflows/xcode-ci.yml@main
     with:
       runner: xcode-27
-      xcode-app: /Applications/Xcode_27.2.app
+      xcode-app: /Applications/Xcode_27.3.app
       generate: apple/scripts/generate.sh
       project: apple/Flightdeck.xcodeproj
       builds: FlightdeckMac | generic/platform=macOS
