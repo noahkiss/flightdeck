@@ -277,7 +277,7 @@ the five macOS jobs a free account runs at once; `macos-go.yml` can take a fourt
 
 The steps, from xcode-ci's inputs:
 
-1. Check out. Select `/Applications/Xcode_27.2.app` by path (`xcode-app`, through
+1. Check out. Select `/Applications/Xcode_27.3.app` by path (`xcode-app`, through
    `DEVELOPER_DIR`); fail when it is missing (never the image default, never a beta or release
    candidate). The runner is `xcode-27` (4).
 2. Write a `~/.netrc` for `api.github.com` with the job token (`netrc`, on by default). Callers
@@ -302,7 +302,7 @@ The steps, from xcode-ci's inputs:
 9. `xcodebuild -scheme FlightdeckKit-Package -destination <iPhone simulator> test` in
    `apple/FlightdeckKit`: the Kit's tests on an iOS Simulator: the first iPhone, by name, of
    the newest iOS runtime no newer than the selected Xcode's simulator SDK. Runtimes are
-   system-wide, and a newer beta on the image can bring a runtime Xcode 27.2 cannot test on.
+   system-wide, and a newer beta on the image can bring a runtime Xcode 27.3 cannot test on.
    Step 5 runs the same tests on macOS; this catches iOS-only breaks. It runs on every event but
    a pull request: on a push to `main` (alone, on the push that merges a pull request whose full
    run passed), a tag, a dispatch and the release's call. A pull request skips it because step 5
@@ -427,7 +427,7 @@ holds: macOS runs only what needs it.
 | Job | Runner | Why |
 |---|---|---|
 | `ci.yml`, `capcom-engine.yml`, `hygiene.yml`, `nightly.yml`, every `plan`, `verify` and `publish` job | `ubuntu-latest` | Default. go-ci and node-ci run here |
-| `apple.yml` | `xcode-27` (arm64) | Xcode 27.2, Swift |
+| `apple.yml` | `xcode-27` (arm64) | Xcode 27.3, Swift |
 | `macos-go.yml` | `macos-26` (arm64) | launchd, macOS PTYs; needs only the command line clang |
 | `release.yml` engine job | `ubuntu-24.04` | Packs the Capcom engine folder once for every archive (7.4) |
 | `release.yml` linux amd64 leg | `ubuntu-24.04` | Native cgo build (7.3) |
@@ -438,9 +438,11 @@ holds: macOS runs only what needs it.
 
 **Which Xcode.** The project builds with Xcode 27 (the dev Macs run 27.2). GitHub's `macos-26`
 image carries Xcode 26.x only. The `xcode-27` image (GitHub-hosted, macOS 27, a public preview)
-carries Xcode 27.1 as its default, 27.2 as a release and 27.3 as a beta (checked in the
-runner-images repo, 2026-11-12). The reference release ran on the same label with Xcode 27.1.
-So every Xcode job runs on `xcode-27` and selects `/Applications/Xcode_27.2.app` by path, the
+carries Xcode 27.1 as its default and 27.2 and 27.3 as releases (checked in the runner-images
+repo, 2026-12-17). The image installs 27.3 at `Xcode_27.3_Release_Candidate.app`, but its build
+(27C47) is the release build; the `Xcode_27.3.app` symlink names it. The reference release ran
+on the same label with Xcode 27.1.
+So every Xcode job runs on `xcode-27` and selects `/Applications/Xcode_27.3.app` by path, the
 newest release on the image; it moves to the next release when the image carries it, after a dry
 run (7.6). The Go-only macOS jobs stay on the GA
 `macos-26` image. If GitHub ends the preview label, the Xcode jobs move to the GA image that
@@ -1383,7 +1385,7 @@ them; step 10 is `xcode-match-signing` with `cleanup: 'true'` (E6, section 11.2)
 
 The `ios` job:
 
-1. Check out the tag. Select `/Applications/Xcode_27.2.app` by path (4); fail when missing.
+1. Check out the tag. Select `/Applications/Xcode_27.3.app` by path (4); fail when missing.
 2. Ruby and fastlane from `.github/fastlane/Gemfile` (no bundler cache, as `release.yml`).
 3. `~/.netrc` for SwiftPM (3.4, step 2); restore the SwiftPM cache that xcode-ci saved from
    `main`.
