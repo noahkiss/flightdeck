@@ -6,9 +6,45 @@ import HabAPI
 /// own, named after the one it belongs to, so it outlives the app and a
 /// second device finds it too.
 public enum ConsoleOpener {
-    /// The console's session name: "<session> console".
+    /// The console's session name (app.md 6.3): "<session>-console", which the hab's name rule
+    /// (1 to 64 of A-Z a-z 0-9 . _ -) accepts. A name that has other characters, or is too long
+    /// for the suffix, keeps its first valid characters and gains a hash of the whole name, so two
+    /// such sessions never share a console and every device derives the same name.
     public static func name(for session: Session) -> String {
-        session.name + " console"
+        name(forSessionNamed: session.name)
+    }
+
+    static let suffix = "-console"
+    static let maxName = 64
+
+    static func name(forSessionNamed base: String) -> String {
+        if !base.isEmpty, base.unicodeScalars.allSatisfy(allowed), base.count + suffix.count <= maxName {
+            return base + suffix
+        }
+        let hash = "-" + fnv1a(base)
+        let keep = maxName - suffix.count - hash.count
+        var clean = String(String.UnicodeScalarView(base.unicodeScalars.map { allowed($0) ? $0 : "-" }.prefix(keep)))
+        if clean.isEmpty { clean = "session" }
+        return clean + hash + suffix
+    }
+
+    /// A character the hab allows in a session name.
+    static func allowed(_ c: Unicode.Scalar) -> Bool {
+        switch c {
+        case "A"..."Z", "a"..."z", "0"..."9", ".", "_", "-": true
+        default: false
+        }
+    }
+
+    /// FNV-1a over the name's UTF-8, as 8 hex digits: the same on every launch and device.
+    private static func fnv1a(_ s: String) -> String {
+        var h: UInt32 = 0x811C_9DC5
+        for b in s.utf8 {
+            h ^= UInt32(b)
+            h = h &* 0x0100_0193
+        }
+        let hex = String(h, radix: 16)
+        return String(repeating: "0", count: 8 - hex.count) + hex
     }
 
     /// Whether `session` is some other session's console in `store`.

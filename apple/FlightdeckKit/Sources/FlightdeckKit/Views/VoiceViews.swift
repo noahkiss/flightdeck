@@ -404,24 +404,35 @@ struct VoiceModePresenter: ViewModifier {
 /// Dictation's microphone button: tap starts, tap again stops (app.md 13.4).
 struct DictationButton: View {
     let dictation: DictationModel?
+    /// A toolbar item: the system's toolbar button, with no size or style of its own, so it
+    /// matches the bar's other items and its search field (app.md 3.13).
+    var inToolbar = false
     let start: () -> Void
     let stop: () -> Void
 
     var body: some View {
         let listening = dictation?.phase == .listening
         let busy = dictation?.phase == .transcribing
-        Button {
-            listening ? stop() : start()
-        } label: {
-            Image(systemName: listening ? "mic.circle.fill" : "mic")
-                .font(.title3)
-                .foregroundStyle(listening ? Color.red : Color.accentColor)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+        if inToolbar {
+            Button(listening ? "Stop dictation" : "Dictate", systemImage: listening ? "mic.fill" : "mic") {
+                listening ? stop() : start()
+            }
+            .tint(listening ? .red : nil)
+            .disabled(busy)
+        } else {
+            Button {
+                listening ? stop() : start()
+            } label: {
+                Image(systemName: listening ? "mic.circle.fill" : "mic")
+                    .font(.title3)
+                    .foregroundStyle(listening ? Color.red : Color.accentColor)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .disabled(busy)
+            .accessibilityLabel(listening ? "Stop dictation" : "Dictate")
         }
-        .buttonStyle(.borderless)
-        .disabled(busy)
-        .accessibilityLabel(listening ? "Stop dictation" : "Dictate")
     }
 }
 
@@ -441,7 +452,7 @@ struct PaneDictationButton: View {
 
     var body: some View {
         if let kit {
-            DictationButton(dictation: dictation) {
+            DictationButton(dictation: dictation, inToolbar: true) {
                 if VoiceAudio.permissionDenied {
                     denied = true
                     return

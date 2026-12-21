@@ -400,12 +400,20 @@ The root is a stock tab view with four tabs, in this order:
     column, "Choose a session" while none is open. The open session's row shows selected, also
     when the session opened from elsewhere (a notification, a round, a group, a sent file).
   - **The session:** the detail column's system bar: the session's title, a subtitle of round,
-    harness, hab and model, and the controls as toolbar items: Chat | Terminal (when
-    not side by side), New conversation (Capcom), Voice, Show files; Console, Show in chat and
+    harness, hab and model, and the controls as toolbar items: the layout switch, New
+    conversation (Capcom), Voice, Show files; Console, Show in chat and
     Note friction in its More menu. `ToolbarSpacer(.fixed)` splits them into three glass
     groups, as Apple's apps group a bar: the switch, the session's actions, and the More menu.
-    Chat and terminal sit side by side while the column is at
-    least 900 pt wide; narrower (portrait, or a sidebar open) the switch shows one at a time.
+  - **The layout is the owner's choice** (iPad and Mac). The switch is Chat | Terminal | Both
+    and always shows, at any width, except on the Capcom service, which has no pane. Both puts
+    chat and terminal side by side, about 50/50; the switch offers it while the column is at
+    least 900 pt wide on iPad, and always on the Mac. In a narrower column a Both pick shows
+    the chat and comes back when the column widens. The Capcom view offers Chat and Terminal
+    only (4.10). Each window remembers the owner's last pick (`SceneStorage`, as 3.12 keeps the
+    open session), and the next session in that window opens in it; a window with no pick yet
+    opens in Chat on the Mac and in Both on iPad. A plain shell session opens in the terminal
+    (11.1); a pick in it is remembered too. The Capcom view's picks are not remembered. Code:
+    `Views/SessionLayout.swift`. Tests: `SessionToolbarTests.testLayoutChoice`.
     The chat column stays under 820 pt wide, centred, so lines stay readable on a 13" screen.
   - **Capcom:** the phone's Capcom tab (4.10) as it is: the "Capcom" title with its subtitle
     in the system bar, the conversation in the readable column.
@@ -627,7 +635,7 @@ one that applies.
 | File | New Window | ⌥⌘N | Opens another board window |
 | File | Open in New Window | ⇧⌘N | Opens the window's open session in its own window (3.14) |
 | Edit | Find Sessions | ⌘F | Puts the cursor in the board's search field (3.6); on iPad it moves to the Sessions tab first |
-| Session | Show Chat, Show Terminal | ⌥⌘1, ⌥⌘2 | The Chat \| Terminal switch, while the window shows one |
+| Session | Show Chat, Show Terminal, Show Both | ⌥⌘1, ⌥⌘2, ⌥⌘3 | The layout switch (3.8), while the window shows one; Show Both where the switch offers Both |
 | Session | Voice Mode | ⌥⌘V | Opens voice mode (13) |
 | Session | Stop | ⌘. | Stops the agent's turn, as the composer's Stop does. On while the agent works and the hab is online, and off while the window has a sheet or alert up, so ⌘. cancels the sheet |
 | Session | Console | ⌥⌘K | Opens the session's console (6) |
@@ -643,17 +651,21 @@ one that applies.
 - **Enablement.** The Session menu needs an open session in the focused window. Rename,
   Restart, Copy Name and Close follow what the row offers (3.11), so an offline hab's session
   offers Copy Name and Copy Link only. Copy Link needs a session (an unfiled pane has none).
-  Show Chat and Show Terminal need the switch: the phone layout, an iPad column narrower than
-  side by side, or the Mac's Capcom view. Voice Mode follows the session's Voice button.
+  Show Chat and Show Terminal need the switch, which every session view but the Capcom service
+  shows (3.8); the one that shows now is off. Show Both needs a switch that offers Both: iPad
+  and Mac, not the Capcom view, and on iPad a column at least 900 pt wide. Voice Mode follows
+  the session's Voice button.
 - **Close Window** (⌘W) stays the system's. Session › Close… ends or removes the session, after
   its question.
 - **A toolbar the owner arranges (Mac).** The board window's toolbar and a session window's
   toolbar are customisable (`toolbar(id:)`, each control a `ToolbarItem(id:)`): View ›
   Customize Toolbar… or a secondary click on the toolbar adds, removes and moves the controls,
   and the system keeps the arrangement per window kind. The board's items are Next Needing
-  You and New Session. A Capcom window (toolbar `session.capcom`) has the Chat | Terminal
-  switch, New conversation, Voice, Console, Show in chat, Show files and Note friction; an agent
-  session window (`session.agent`) has the same without the first two. Each kind's items never
+  You and New Session. A Capcom window (toolbar `session.capcom`) has the layout switch, New
+  conversation, Voice, Console, Show in chat, Show files and Note friction; an agent session
+  window (`session.agent`) has the same without New conversation. An agent window arranged
+  before it had the switch gets it from Customize Toolbar…; the Session menu's Show items work
+  without it. Each kind's items never
   change: a control that does not apply turns off instead of leaving (Console on a console or
   on the Capcom service, the switch on the Capcom service, Note friction on a hab without
   friction notes, Voice while offline), since the system adds no item to an arrangement the
@@ -680,8 +692,8 @@ Code: `Views/SessionWindow.swift`. Tests: `SessionLinkTests`.
   follows a restart to the new pane and the system can restore it.
 - **One window per session.** Opening a session that already has its own window brings that
   window forward.
-- **The window** shows the session as the board's detail does: chat beside the terminal on the
-  Mac and in a wide iPad window, the phone's switch in a narrow one. Its title is the session's
+- **The window** shows the session as the board's detail does: the layout the switch picks
+  (3.8), and the phone's layout in a compact iPad window. Its title is the session's
   title; its subtitle is the session's line (round, harness, hab, model). On the Mac its
   controls sit in the window's customisable toolbar (3.13), not in a header row. It waits for the board to list the session, up to a minute, with "Opening <session>";
   after that it says "This session is not on any paired computer."
@@ -2203,7 +2215,7 @@ VoiceOver reads it:
 | The hab refuses | Plain words, from the error kind: "Another device has this terminal and kept its size." (`applied: false`), "This view only watches the terminal, so it can't change its size." (`invalid` for an observer), "This terminal is gone." (`not_found`), "Not connected. Try again when the hab is back." (the connection is down or the call timed out), "The hab refused the size." otherwise |
 
 **iPad.** The session's terminal fits by the same rule to its own width: half the detail column
-while chat and terminal sit side by side, the whole column when the switch shows one (3.8).
+while the switch shows Both, the whole column when it shows the terminal alone (3.8).
 
 ### 5.5 The key bar
 
@@ -2282,8 +2294,13 @@ plan (the hab finds prompt marks); OSC 133 marks as documented by terminal emula
 Code in `apple/FlightdeckKit/Sources/FlightdeckKit/Console`.
 
 - **The console is a session.** The session view's Console button finds or starts a session
-  named `<session> console`: `session.create` with the session's project and no argv, so the
-  hab starts its `$SHELL`.
+  named `<session>-console`: `session.create` with the session's project and no argv, so the
+  hab starts its `$SHELL`. The name follows the hab's session name rule (1 to 64 of
+  `A-Z a-z 0-9 . _ -`). A session name with other characters, or longer than 56, keeps its
+  first 47 characters (each other character becomes `-`) plus `-<hash>`, 8 hex digits of
+  FNV-1a over the whole name, before `-console`: two sessions never share a console, and every
+  device derives the same name (`ConsoleOpener.name`, `ConsoleTests.testConsoleNameIsAValidSessionName`).
+  A session the owner gave that name by hand counts as the console too.
 - **Its folder** (app lead's call, fix round): the app sends `cwd` = the folder of the session
   pane's newest command (`command.list` limit 1, `Command.cwd`) when the shell reported one.
   The API exposes no spawn folder of a session, so there is no second choice. Otherwise, or when
@@ -3523,9 +3540,9 @@ The hab sends one structure. Each device presents it its own way. No layout reac
 | | iPhone | iPad | Mac |
 |---|---|---|---|
 | Home | Four tabs (3.8); Sessions is the status board | The same four tabs, sidebar-adaptable; Sessions, Rounds and Settings are split views (3.8) | Board plus session; connections column |
-| Session | Chat first; a switch flips to terminal | Chat and terminal side by side, about 50/50, in a column 900 pt or wider; else the phone's switch | Chat and terminal side by side, about 50/50 |
+| Session | Chat first; a switch flips to terminal | The Chat \| Terminal \| Both switch (3.8); Both in a column 900 pt or wider; opens in Both | The Chat \| Terminal \| Both switch (3.8); opens in Chat |
 | Console | A sheet over the session | A drawer under the terminal | A drawer under the terminal |
-| Divider | — | Draggable; snaps to 50/50, chat only, terminal only | Same as iPad |
+| Divider | — | Fixed at 50/50 in Both; the switch picks chat only or terminal only. A draggable divider is not built | Same as iPad |
 | Keyboard | System keyboard plus keyboard bar | Hardware keyboard, bar when no hardware keyboard | Hardware keyboard |
 | Thumbnails | No | Optional, on the board | Optional, on the board |
 | Windows | One | Several windows (Stage Manager, Split View); a session in its own window (3.14) | Board windows, and a window per session (3.14) |
@@ -3542,8 +3559,8 @@ Rules:
   the terminal. New conversation, Note friction, and Voice in the terminal, go in the More menu
   (owner report 2026-11-02: four controls covered the switch). The control and the More menu
   share one glass group, as the system groups a phone's trailing bar items. On iPad the controls are the
-  system bar's toolbar items (3.8); the Mac keeps its header, with Note friction as one more
-  icon there.
+  system bar's toolbar items (3.8); the Mac keeps its header, with the layout switch and Note
+  friction there.
 - **Note friction** (`diagnostics.md` 9.1) shows when the session's hab lists `friction`. It
   opens a sheet sized to its content: a multi-line field, a Blocker switch (the work could not
   be done in Flightdeck), Cancel and Send. ⌥⌘F opens it with a hardware keyboard. After Send the
@@ -3679,6 +3696,11 @@ no wake word, no system assistant in the path.
 - In the composer, words appear as heard and stay editable; the owner sends. Send while it
   listens ends the dictation and drops the words not yet heard, so the sent text stays gone.
 - In the terminal, the text goes to the pane as one paste when the owner stops, without Enter.
+- The terminal's microphone in the window toolbar (Mac) and the bar (iPad, iPhone) is a plain
+  toolbar button (`DictationButton(inToolbar:)`): the system's size and glass, with no frame or
+  font of its own, so its group matches the bar's other items and the search field beside them.
+  While it listens it shows `mic.fill` with a red tint. The composer's microphone keeps its
+  44 pt target.
 - The language follows the system; a setting picks another.
 
 ### 13.5 Models and providers

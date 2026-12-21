@@ -27,7 +27,7 @@ final class WindowCommandTests: XCTestCase {
         XCTAssertFalse(s.enabled(.goRounds), "the Mac has no Rounds tab")
         XCTAssertTrue(s.enabled(.nextNeedingYou))
         XCTAssertTrue(s.enabled(.markAllRead))
-        for c: MenuCommand in [.openInNewWindow, .showChat, .showTerminal, .voice, .stop, .console, .rename, .restart,
+        for c: MenuCommand in [.openInNewWindow, .showChat, .showTerminal, .showBoth, .voice, .stop, .console, .rename, .restart,
                                .copyName, .copyLink, .close, .markRead, .markUnread] {
             XCTAssertFalse(s.enabled(c), "\(c) needs an open session")
         }
@@ -47,6 +47,15 @@ final class WindowCommandTests: XCTestCase {
         XCTAssertTrue(s.enabled(.openInNewWindow))
         XCTAssertFalse(s.enabled(.showChat), "the chat shows already")
         XCTAssertTrue(s.enabled(.showTerminal))
+        XCTAssertFalse(s.enabled(.showBoth), "the switch offers no Both")
+        w.session?.offersBoth = true
+        let wide = w.state(board: b, actions: SessionActionCenter(board: b, connection: { _ in nil }), multipleWindows: true)
+        XCTAssertTrue(wide.enabled(.showBoth))
+        w.session?.mode = .both
+        let both = w.state(board: b, actions: SessionActionCenter(board: b, connection: { _ in nil }), multipleWindows: true)
+        XCTAssertFalse(both.enabled(.showBoth), "both show already")
+        XCTAssertTrue(both.enabled(.showChat))
+        XCTAssertTrue(both.enabled(.showTerminal))
         XCTAssertTrue(s.enabled(.stop))
         XCTAssertTrue(s.enabled(.voice))
         XCTAssertTrue(s.enabled(.console))
@@ -56,7 +65,7 @@ final class WindowCommandTests: XCTestCase {
         XCTAssertFalse(s.enabled(.restart), "no restart capability, and the agent works")
         XCTAssertFalse(s.enabled(.markRead), "not done")
 
-        // Side by side has no switch; one window only has no new window.
+        // A view with no switch (the Capcom service); one window only has no new window.
         w.session?.mode = nil
         let one = w.state(board: b, actions: SessionActionCenter(board: b, connection: { _ in nil }), multipleWindows: false)
         XCTAssertFalse(one.enabled(.showTerminal))
