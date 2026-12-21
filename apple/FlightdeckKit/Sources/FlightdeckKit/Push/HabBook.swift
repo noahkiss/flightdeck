@@ -50,6 +50,11 @@ public final class HabBook: Sendable {
         map.withLock { $0.values.first { $0.device == device } }
     }
 
+    /// The entry a connection answers for.
+    public func entry(connection: String) -> Entry? {
+        map.withLock { $0.values.first { $0.connection == connection } }
+    }
+
     /// Records a pair; writes the file only when it changed.
     public func record(host: String, connection: String, label: String, device: String? = nil) {
         let e = Entry(connection: connection, label: label, device: device)

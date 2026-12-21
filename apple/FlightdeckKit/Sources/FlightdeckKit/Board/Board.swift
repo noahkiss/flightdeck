@@ -15,7 +15,7 @@ public struct BoardSection: Identifiable, Hashable, Sendable {
 public final class Board {
     public struct Hab: Identifiable, Sendable, Equatable {
         public var id: String
-        /// The label from config; nil uses the hab's host id.
+        /// The label from config, or a twin connection's (`Fleet.twins`); nil uses the hab's host id.
         public var configLabel: String?
         public var endpoint: String
         public var state = HabState()
@@ -43,6 +43,13 @@ public final class Board {
     public func register(id: String, label: String?, endpoint: String) {
         guard !habs.contains(where: { $0.id == id }) else { return }
         habs.append(Hab(id: id, configLabel: label, endpoint: endpoint))
+        rebuild()
+    }
+
+    /// Sets the label a hab shows in place of its host id; nil shows the host id.
+    public func setLabel(id: String, label: String?) {
+        guard let i = habs.firstIndex(where: { $0.id == id }), habs[i].configLabel != label else { return }
+        habs[i].configLabel = label
         rebuild()
     }
 

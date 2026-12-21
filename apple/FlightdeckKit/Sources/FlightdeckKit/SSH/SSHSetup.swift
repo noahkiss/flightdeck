@@ -166,7 +166,7 @@ public final class SSHSetup {
         } catch {
             t = BrokenTransport(endpoint: "ssh " + e.destination, error: String(describing: error))
         }
-        fleet.add(HabConnection(id: e.connectionID, transport: t, clientLabel: clientLabel, clientVersion: clientVersion), label: e.label)
+        fleet.add(HabConnection(id: e.connectionID, transport: t, clientLabel: clientLabel, clientVersion: clientVersion), label: e.label, device: e.deviceID)
     }
 
     // MARK: - Add a hab by hand (app.md 18.8)
