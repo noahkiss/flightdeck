@@ -170,9 +170,9 @@ jobs:
           DEVELOPER_DIR="$XCODE_APP/Contents/Developer" xcodebuild -version
 
       - name: Set up fastlane
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
-          ruby-version: '4.0'
+          ruby-version: '4.1'
           working-directory: .github/fastlane
 
       # No bundler cache: a cache saved on a tag is visible to that tag only, and no main run
@@ -366,9 +366,9 @@ jobs:
           DEVELOPER_DIR="$XCODE_APP/Contents/Developer" xcodebuild -version
 
       - name: Set up fastlane
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
-          ruby-version: '4.0'
+          ruby-version: '4.1'
           working-directory: .github/fastlane
 
       - name: Install fastlane
